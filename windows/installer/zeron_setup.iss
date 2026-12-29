@@ -1,4 +1,4 @@
-# Inno Setup installer script for ZERON AI Video Studio (Windows x64).
+; Inno Setup installer script for ZERON AI Video Studio (Windows x64).
 ; Build output is taken from build\windows\x64\runner\Release after
 ; `flutter build windows --release`. Run with: iscc windows\installer\zeron_setup.iss
 
