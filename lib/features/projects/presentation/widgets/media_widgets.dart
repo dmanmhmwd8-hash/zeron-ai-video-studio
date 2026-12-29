@@ -162,7 +162,7 @@ class ImportProgressPanel extends StatelessWidget {
             ),
           ),
           if (current != null) ...[
-            const SizedBox(height: AppSpacing.sm),
+            const SizedBox(height: AppSpacing.xs),
             Text(l10n.importStageLabel(current.stage), style: theme.textTheme.labelSmall),
           ],
         ],
