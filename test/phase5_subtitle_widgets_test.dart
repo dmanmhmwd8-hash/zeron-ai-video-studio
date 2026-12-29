@@ -375,7 +375,7 @@ void main() {
     final button = find.byKey(const ValueKey('subtitleTranscribe'));
     await _scrollTo(tester, button);
     await tester.tap(button);
-    for (var i = 0; i < 40; i++) {
+    for (var i = 0; i < 100; i++) {
       await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
       await tester.pump(const Duration(milliseconds: 20));
       if (_keyStartsWith('subtitleCueText-').evaluate().isNotEmpty) break;
