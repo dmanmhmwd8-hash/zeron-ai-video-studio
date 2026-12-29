@@ -160,7 +160,7 @@ SpeechTranscript parseWhisperJson(String content) {
   void flush() {
     final text = currentText?.trim();
     if (text != null && text.isNotEmpty && currentStart != null && currentEnd != null && currentEnd! > currentStart!) {
-      words.add(SpeechWord(text: text, startMs: currentStart!, endMs: currentEnd!));
+      words.add(SpeechWord(text: text, currentStart!, currentEnd!));
     }
     currentText = null;
     currentStart = null;
@@ -286,7 +286,7 @@ class WhisperCppEngine implements SpeechToTextEngine {
     final args = whisperTranscribeArgs(
       modelPath: modelPath,
       wavPath: audioPath,
-      outputPrefix: prefix,
+      outputWavPath: prefix,
       languageCode: languageCode,
     );
     onProgress?.call(0);
@@ -294,14 +294,14 @@ class WhisperCppEngine implements SpeechToTextEngine {
     try {
       result = await _launch(binaryPath, args);
     } on ProcessException catch (error) {
-      throw EngineException('transcription_failed', 'Could not start Whisper ("$binaryPath"): $error', cause: error);
+      throw EngineException('transcription_failed', 'The Whisper process could not be started: $error', cause: error);
     }
     onProgress?.call(progressSteps[2]);
     if (result.exitCode != 0) {
       final tail = '${result.stderr ?? ''}'.trim();
       throw EngineException(
         'transcription_failed',
-        'The Whisper exited with code ${result.exitCode}.${tail.isEmpty ? '' : ' $tail'}',
+        'Whisper exited with code ${result.exitCode}.${tail.isEmpty ? '' : ' $tail'}',
       );
     }
     final jsonFile = File(jsonPath);
