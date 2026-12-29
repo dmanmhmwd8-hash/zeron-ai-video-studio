@@ -52,6 +52,13 @@ app.*.map.json
 superwall.env
 
 # Secrets and signing materials — never commit these
+
+# AI Director local model weights (GGUF) — never commit
+*.gguf
+*.gguf.part
+models/
+*.bin
+# llama.cpp / whisper binaries already handled by existing entries
 .env
 *.env
 .env.*

@@ -12,6 +12,7 @@ import 'package:zeron_ai_video_studio/features/projects/presentation/screens/pro
 import 'package:zeron_ai_video_studio/features/settings/presentation/settings_screen.dart';
 import 'package:zeron_ai_video_studio/features/splash/presentation/splash_screen.dart';
 import 'package:zeron_ai_video_studio/features/subtitles/presentation/subtitle_screen.dart';
+import 'package:zeron_ai_video_studio/features/ai_director/presentation/ai_director_screen.dart';
 import 'package:zeron_ai_video_studio/features/studio/presentation/studio_screens.dart';
 
 /// Builds the app router. Phase 1 and Phase 2 routes are registered; see
@@ -61,6 +62,10 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
       GoRoute(
         path: AppRoutes.subtitles,
         builder: (context, state) => SubtitleScreen(projectId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.aiDirector,
+        builder: (context, state) => AiDirectorScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.audio,

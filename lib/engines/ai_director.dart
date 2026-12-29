@@ -1,3 +1,4 @@
+import 'package:zeron_ai_video_studio/engines/ai_director_mode.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 
 /// What the user wants the director to do. Free-text wishes from the owner go
@@ -88,7 +89,12 @@ class DirectorPlan {
     required this.createdAt,
     required this.localeCode,
     this.estimatedDurationMs,
+    this.directorMode,
   });
+
+  /// Which engine produced this plan (local model or rule-based fallback).
+  /// Null for plans created before Phase 7 or by unknown providers.
+  final DirectorMode? directorMode;
 
   final String id;
   final String title;
