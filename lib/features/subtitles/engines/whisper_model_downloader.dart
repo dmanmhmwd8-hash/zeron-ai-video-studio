@@ -1,50 +1,56 @@
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
+import 'package:zeron_ai_video_studio/engines/engine_types.dart';
 
-/// Downloads the Whisper ggml model file from Hugging Face. Returns the
-/// absolute path of the model file once it is on disk.
+/// Downloads a Whisper model file from [url] to [destination].
 ///
-/// The download is best-effort: a missing network or a blocked host leaves
-/// the model unavailable and the app continues without speech-to-text.
-class WhisperModelDownloader {
-  const WhisperModelDownloader({this.modelUrl, this.targetDirectory});
-
-  final String? modelUrl;
-  final String? targetDirectory;
-
-  static const String defaultModelUrl =
-      'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin';
-
-  String resolveTargetPath() {
-    final dir = targetDirectory ?? p.join(Directory.current.path, 'whisper');
-    return p.join(dir, 'ggml-base.en.bin');
-  }
-
-  Future<String?> download({void Function(double progress)? onProgress}) async {
-    // Best-effort download; returns null on any failure.
+/// This runs only when the user presses the explicit "download model" action
+/// in the subtitle screen. The file is written to `<destination>.part` first
+/// and renamed when complete, so a broken download never looks installed.
+Future<void> downloadWhisperModel({
+  required String url,
+  required String destination,
+  void Function(int receivedBytes, int totalBytes)? onProgress,
+  HttpClient Function()? clientFactory,
+}) async {
+  final client = (clientFactory ?? HttpClient.new)();
+  try {
+    final HttpClientResponse response;
     try {
-      final client = HttpClient();
-      final url = modelUrl ?? defaultModelUrl;
       final request = await client.getUrl(Uri.parse(url));
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) return null;
-      final targetPath = resolveTargetPath();
-      await Directory(p.dirname(targetPath)).create(recursive: true);
-      final file = File(targetPath);
-      final sink = file.openWrite();
-      var received = 0;
-      final total = response.contentLength;
+      response = await request.close();
+    } on Exception catch (error) {
+      throw EngineException('model_download_failed', 'Could not download the model: $error', cause: error);
+    }
+    if (response.statusCode != HttpStatus.ok) {
+      throw EngineException('model_download_failed', 'The model server answered HTTP ${response.statusCode}.');
+    }
+    final total = response.contentLength;
+    final part = File('$destination.part');
+    await part.parent.create(recursive: true);
+    final sink = part.openWrite();
+    var received = 0;
+    try {
       await for (final chunk in response) {
         sink.add(chunk);
         received += chunk.length;
-        if (total > 0) onProgress?.call(received / total);
+        onProgress?.call(received, total);
       }
+      await sink.flush();
       await sink.close();
-      client.close();
-      return targetPath;
-    } catch (_) {
-      return null;
+    } catch (error) {
+      try {
+        await sink.close();
+      } catch (_) {}
+      throw EngineException('model_download_failed', 'The download stopped early: $error', cause: error);
     }
+    if (total > 0 && received < total) {
+      throw EngineException('model_download_failed', 'The download stopped early ($received of $total bytes).');
+    }
+    final target = File(destination);
+    if (await target.exists()) await target.delete();
+    await part.rename(destination);
+  } finally {
+    client.close(force: true);
   }
 }
