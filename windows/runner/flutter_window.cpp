@@ -64,7 +64,7 @@ bool FlutterWindow::OnCreate() {
           std::wstring extension = L"mp4";
           std::wstring label = L"Video";
           const auto* args = std::get_if<flutter::EncodableMap>(call.arguments());
-          auto read_string = [args](const char* key, std::wstring* out) {
+          auto read_string = [this, args](const char* key, std::wstring* out) {
             if (args == nullptr) return;
             const auto it = args->find(flutter::EncodableValue(key));
             if (it == args->end()) return;
