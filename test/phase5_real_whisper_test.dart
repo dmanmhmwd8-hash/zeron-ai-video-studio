@@ -23,8 +23,8 @@ final String? _sampleWav = Platform.environment['WHISPER_WAV'];
 final bool _hasWhisper =
     _whisperBin != null && _whisperModel != null && _sampleWav != null && File(_whisperBin!).existsSync() && File(_whisperModel!).existsSync() && File(_sampleWav!).existsSync();
 final String _ffmpegDir = Platform.environment['FFMPEG_DIR'] ?? String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
-final String _ffmpeg = p.join(_ffmpegDir, 'ffmpeg');
-final String _ffprobe = p.join(_ffmpegDir, 'ffprobe');
+final String _ffmpeg = p.join(_ffmpegDir, Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
+final String _ffprobe = p.join(_ffmpegDir, Platform.isWindows ? 'ffprobe.exe' : 'ffprobe');
 final bool _hasFfmpeg = File(_ffmpeg).existsSync() && File(_ffprobe).existsSync();
 
 void main() {

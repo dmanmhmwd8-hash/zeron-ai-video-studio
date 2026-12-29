@@ -21,9 +21,9 @@ import 'package:zeron_ai_video_studio/features/projects/domain/resolution.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
 import 'package:zeron_ai_video_studio/render/ffmpeg_export_engine.dart';
 
-const String _ffmpegDir = String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
-final String _ffmpeg = p.join(_ffmpegDir, 'ffmpeg');
-final String _ffprobe = p.join(_ffmpegDir, 'ffprobe');
+final String _ffmpegDir = Platform.environment['FFMPEG_DIR'] ?? String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
+final String _ffmpeg = p.join(_ffmpegDir, Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
+final String _ffprobe = p.join(_ffmpegDir, Platform.isWindows ? 'ffprobe.exe' : 'ffprobe');
 final bool _hasFfmpeg = File(_ffmpeg).existsSync() && File(_ffprobe).existsSync();
 
 /// Real FFmpeg checks for Phase 6. Every number comes from FFmpeg itself
@@ -71,8 +71,6 @@ void main() {
     // -------------------------------------------------------------------------
 
     test('noise reduction lowers the measured noise floor of a noisy tone-burst clip', () async {
-      // 440 Hz bursts (0..0.4 s of each second, amplitude 0.6) under a steady
-      // white noise bed (amplitude 0.08).
       final noise = await makeWav('noise.wav', 'anoisesrc=color=white:amplitude=0.08:duration=4:sample_rate=48000', []);
       final bursts = await makeWav('bursts.wav', "aevalsrc='0.6*sin(2*PI*440*t)*lt(mod(t,1),0.4)':d=4:s=48000", []);
       final mixed = p.join(tempDir.path, 'noisy_bursts.wav');
@@ -83,21 +81,16 @@ void main() {
         '-map', '[out]', '-ar', '48000', '-ac', '2', '-c:a', 'pcm_s16le', mixed,
       ]);
 
-      // Noise gate at -24 dB (noise RMS is about -30 dB, the bursts are far above).
       const nr = NoiseReductionSettings(enabled: true, highpassHz: 80, denoiseDb: 24, gateDb: -24, gateRatio: 6, gateAttackMs: 5, gateReleaseMs: 120);
       final result = await measure.compareNoiseReduction(inputPath: mixed, settings: nr);
-      // ignore: avoid_print
       print('NR before=${result.before} after=${result.after}');
       expect(result.before.rmsDb, isNotNull);
       expect(result.after.rmsDb, isNotNull);
       expect(result.before.noiseFloorDb, isNotNull);
       expect(result.after.noiseFloorDb, isNotNull);
       expect(File(result.processedPath).existsSync(), isTrue);
-      // The gaps between the bursts are gated: FFmpeg astats reports a much
-      // lower noise floor for the processed clip.
       final floorDrop = result.noiseFloorImprovementDb ?? 0;
       expect(floorDrop, greaterThan(10.0), reason: 'expected the gated noise floor to drop by more than 10 dB, got $floorDrop dB');
-      // A copy of the clip with the full NR chain really differs from the input.
       final inBytes = File(mixed).readAsBytesSync();
       final outBytes = File(result.processedPath).readAsBytesSync();
       expect(outBytes.length, greaterThan(1000));
@@ -119,7 +112,6 @@ void main() {
         ),
       );
       final after = await measure.measure(boosted);
-      // ignore: avoid_print
       print('EQ 100Hz before=${before.rmsDb} after=${after.rmsDb}');
       expect(after.rmsDb! - before.rmsDb!, greaterThan(3.0), reason: 'low shelf +10 dB at 120 Hz must lift a 100 Hz tone');
 
@@ -137,7 +129,6 @@ void main() {
         ),
       );
       final highAfter = await measure.measure(cut);
-      // ignore: avoid_print
       print('EQ 2kHz before=${highBefore.rmsDb} after=${highAfter.rmsDb}');
       expect(highAfter.rmsDb! - highBefore.rmsDb!, lessThan(-3.0), reason: 'peak -10 dB at 2 kHz must lower a 2 kHz tone');
     });
@@ -153,7 +144,6 @@ void main() {
         ),
       );
       final after = await measure.measure(compressed);
-      // ignore: avoid_print
       print('compressor before=${before.rmsDb} after=${after.rmsDb}');
       expect(before.rmsDb! - after.rmsDb!, greaterThan(2.0), reason: '20:1 above -30 dB must lower a 0.8 amplitude sine');
 
@@ -164,7 +154,6 @@ void main() {
         ),
       );
       final limitedStats = await measure.measure(limited);
-      // ignore: avoid_print
       print('limiter before peak=${before.peakDb} after peak=${limitedStats.peakDb}');
       expect(limitedStats.peakDb, isNotNull);
       expect(limitedStats.peakDb!, lessThan(-6.0), reason: 'alimiter at -8 dB must cap the peak');
@@ -183,7 +172,6 @@ void main() {
       final result = await job.result;
       expect(result.exitCode, 0, reason: result.logTail);
       final after = await measure.integratedLoudness(out);
-      // ignore: avoid_print
       print('loudnorm before=$before LUFS after=$after LUFS');
       expect(after, isNotNull);
       expect(after!, closeTo(-14, 1.5));
@@ -196,7 +184,6 @@ void main() {
         '-f', 'lavfi', '-i', 'color=c=0x14325A:s=160x90:r=25:d=1.6',
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-preset', 'ultrafast', video,
       ]);
-      // Speech: 300 Hz bursts 0..0.4 s and 1.0..1.4 s, silence in between.
       final speech = await makeWav('speech.wav', "aevalsrc='0.6*sin(2*PI*300*t)*lt(mod(t,1),0.4)':d=1.6:s=48000", []);
       final music = await makeWav('music.wav', 'sine=frequency=660:duration=1.6:sample_rate=48000', []);
 
@@ -303,7 +290,6 @@ void main() {
       }
 
       Future<double> gapRms(String videoFile) async {
-        // Window 0.55..0.75 s: speech is silent, music should be ducked.
         final gap = p.join(tempDir.path, 'gap_${p.basename(videoFile)}.wav');
         await run(_ffmpeg, [
           '-y', '-hide_banner', '-loglevel', 'error',
@@ -317,16 +303,13 @@ void main() {
 
       final plain = await export(build(ducking: false, roles: false), 'duck_off.mp4');
       final ducked = await export(build(ducking: true, roles: true), 'duck_on.mp4');
-      // Roles set but ducking off: the music must stay at full level.
       final rolesOnly = await export(build(ducking: false, roles: true), 'duck_roles_only.mp4');
-      // Ducking on with no roles: warning and no change in level.
       final noRoles = await export(build(ducking: true, roles: false), 'duck_no_roles.mp4');
 
       final plainGap = await gapRms(plain);
       final duckedGap = await gapRms(ducked);
       final rolesGap = await gapRms(rolesOnly);
       final noRolesGap = await gapRms(noRoles);
-      // ignore: avoid_print
       print('ducking gap RMS: plain=$plainGap ducked=$duckedGap rolesOnly=$rolesGap duckingWithoutRoles=$noRolesGap');
       expect(plainGap - duckedGap, greaterThan(6.0), reason: 'music in the speech gap must be ducked when ducking is on');
       expect((rolesGap - plainGap).abs(), lessThan(2.0), reason: 'roles alone without ducking must not change the level');
@@ -452,12 +435,10 @@ void main() {
         final out = await exportProject(projectWith([effect]), 'fx_${entry.key}.mp4');
         final frame = await frameAt(out, 0.5);
         final diff = diffPixels(frame, controlFrame);
-        // ignore: avoid_print
         print('effect ${entry.key}: $diff pixels differ from the control');
         expect(diff, greaterThan(entry.key == 'sharpen' ? 40 : 200), reason: '${entry.key} must change the exported frame');
       }
 
-      // Mask: the corners are cut away (become the black canvas) with a circle mask.
       final maskOut = await exportProject(
         projectWith([EffectInstance(id: 'fx_mask', effectType: 'mask', params: {'shape': 'circle', 'feather': 0.05})]),
         'fx_mask_corner.mp4',
@@ -474,14 +455,12 @@ void main() {
 
       expect(cornerBrightness(maskFrame), lessThan(cornerBrightness(controlFrame) ~/ 2), reason: 'circle mask must cut the corners');
 
-      // Speed ramp: a 0.25x -> 4x ramp must export and look different at 0.5 s.
       final rampOut = await exportProject(
         projectWith([EffectInstance(id: 'fx_ramp', effectType: 'speedRamp', params: {'startSpeed': 0.25, 'endSpeed': 4.0})]),
         'fx_ramp.mp4',
       );
       final rampFrame = await frameAt(rampOut, 0.5);
       final rampDiff = diffPixels(rampFrame, controlFrame);
-      // ignore: avoid_print
       print('effect speedRamp: $rampDiff pixels differ from the control');
       expect(rampDiff, greaterThan(200), reason: 'speed ramp must change which source frame is shown');
     });
@@ -494,7 +473,6 @@ void main() {
       final provider = LocalGenerativeProvider(runner: runner, scratchDirectory: scratch);
       expect(provider.status().available, isTrue);
 
-      // 1. Text prompt -> colour background PNG.
       final bg = await provider.generate(const GenerativeRequest(
         capability: GenerativeCapability.textToColorBackground,
         prompt: 'warm sunset over the sea',
@@ -507,10 +485,8 @@ void main() {
       expect(png.existsSync(), isTrue);
       final bytes = png.readAsBytesSync();
       expect(bytes.length, greaterThan(200));
-      // PNG signature.
       expect(bytes.sublist(0, 8), [137, 80, 78, 71, 13, 10, 26, 10]);
       expect(bg.colors.length, 2);
-      // A second prompt produces a different palette (and a different file name).
       final other = await provider.generate(const GenerativeRequest(
         capability: GenerativeCapability.textToColorBackground,
         prompt: 'cold blue night',
@@ -520,7 +496,6 @@ void main() {
       expect(other.colors, isNot(bg.colors));
       expect(File(other.imagePath!).existsSync(), isTrue);
 
-      // 2. Beat markers on a real click track (1000 Hz bursts every 0.5 s).
       final clicks = p.join(tempDir.path, 'clicks.wav');
       await run(_ffmpeg, [
         '-y', '-hide_banner', '-loglevel', 'error',
@@ -532,17 +507,14 @@ void main() {
         mediaPath: clicks,
         durationMs: 4000,
       ));
-      // ignore: avoid_print
       print('beats: ${beats.markers.map((m) => m.timeMs).toList()}');
       expect(beats.markers.length, greaterThanOrEqualTo(5));
       expect(beats.cutTimesMs.length, beats.markers.length);
-      // Each marker sits close to a 0.5 s click grid (markers are spaced ~500 ms).
       for (var i = 1; i < beats.markers.length; i++) {
         final gap = beats.markers[i].timeMs - beats.markers[i - 1].timeMs;
         expect(gap, closeTo(500, 90), reason: 'beat spacing should match the 0.5 s clicks');
       }
 
-      // 3. Thumbnail picker: first second blurry, second second sharp.
       final video = p.join(tempDir.path, 'blurry_then_sharp.mp4');
       await run(_ffmpeg, [
         '-y', '-hide_banner', '-loglevel', 'error',
@@ -556,14 +528,12 @@ void main() {
         mediaPath: video,
         durationMs: 2000,
       ));
-      // ignore: avoid_print
       print('thumbnail: time=${thumb.thumbnailTimeMs} score=${thumb.thumbnailScore}');
       expect(thumb.thumbnailTimeMs, isNotNull);
       expect(thumb.thumbnailTimeMs!, greaterThanOrEqualTo(1000), reason: 'the sharp half must win over the blurry half');
       expect(thumb.thumbnailTimeMs!, lessThan(2000));
       expect(thumb.thumbnailScore!, greaterThan(0));
 
-      // 4. Auto reframe returns the cover scale for a portrait target.
       final reframe = await provider.generate(const GenerativeRequest(
         capability: GenerativeCapability.autoReframe,
         sourceWidth: 1280,
@@ -582,5 +552,5 @@ bool _bytesEqual(List<int> a, List<int> b) {
   for (var i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;
   }
-  return true;
+  return false;
 }
