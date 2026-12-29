@@ -1,1 +1,2 @@
-Release.xcconfig content
+FLUTTER_BUILD_DIR=build
+FLUTTER_TARGET=lib/main.dart
