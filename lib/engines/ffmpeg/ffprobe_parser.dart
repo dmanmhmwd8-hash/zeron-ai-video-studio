@@ -111,7 +111,7 @@ class MediaProbeInfo {
   final List<MediaStreamInfo> streams;
   final Map<String, String> tags;
 
-  // Video streams that carry real picture (cover art excluded).
+  /// Video streams that carry real picture (cover art excluded).
   List<MediaStreamInfo> get videoStreams =>
       [for (final s in streams) if (s.isVideo && !s.isAttachedPicture) s];
 
