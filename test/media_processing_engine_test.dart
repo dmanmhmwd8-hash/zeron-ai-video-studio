@@ -22,8 +22,10 @@ import 'support/timeline_fixtures.dart';
 /// These tests run the real FFmpeg 7.0.2 in `/opt/freebuff/ffmpeg/bin`
 /// through [ProcessFfmpegRunner] — the same runner desktop builds use. They
 /// are skipped when the binaries are missing.
-const String _ffmpegDir = String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
-final bool _ffmpegAvailable = File('$_ffmpegDir/ffmpeg').existsSync() && File('$_ffmpegDir/ffprobe').existsSync();
+final String _ffmpegDir = Platform.environment['FFMPEG_DIR'] ?? String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
+final String _ffmpegBin = Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg';
+final String _ffprobeBin = Platform.isWindows ? 'ffprobe.exe' : 'ffprobe';
+final bool _ffmpegAvailable = File('$_ffmpegDir/$_ffmpegBin').existsSync() && File('$_ffmpegDir/$_ffprobeBin').existsSync();
 final Object _skipReason = _ffmpegAvailable ? false : 'ffmpeg binaries not found in $_ffmpegDir';
 
 const String _video = 'test/fixtures/sample_video.mp4';
@@ -37,7 +39,7 @@ void main() {
 
   setUp(() {
     tmp = Directory.systemTemp.createTempSync('zeron_engine_test');
-    runner = ProcessFfmpegRunner(ffmpegExecutable: '$_ffmpegDir/ffmpeg', ffprobeExecutable: '$_ffmpegDir/ffprobe');
+    runner = ProcessFfmpegRunner(ffmpegExecutable: '$_ffmpegDir/$_ffmpegBin', ffprobeExecutable: '$_ffmpegDir/$_ffprobeBin');
     engine = FfmpegMediaProcessingEngine(runner: runner, scratchDirectory: Directory(p.join(tmp.path, 'scratch')));
   });
 

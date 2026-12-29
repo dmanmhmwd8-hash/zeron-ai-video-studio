@@ -18,9 +18,9 @@ import 'package:zeron_ai_video_studio/features/subtitles/domain/subtitle_style_p
 import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_engine.dart';
 import 'package:zeron_ai_video_studio/render/ffmpeg_export_engine.dart';
 
-const String _ffmpegDir = String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
-final String _ffmpeg = p.join(_ffmpegDir, 'ffmpeg');
-final String _ffprobe = p.join(_ffmpegDir, 'ffprobe');
+final String _ffmpegDir = Platform.environment['FFMPEG_DIR'] ?? String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
+final String _ffmpeg = p.join(_ffmpegDir, Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
+final String _ffprobe = p.join(_ffmpegDir, Platform.isWindows ? 'ffprobe.exe' : 'ffprobe');
 final bool _hasFfmpeg = File(_ffmpeg).existsSync() && File(_ffprobe).existsSync();
 
 /// Real FFmpeg checks for Phase 5: audio extraction to 16 kHz mono WAV, and
