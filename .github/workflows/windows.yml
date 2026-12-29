@@ -1,0 +1,88 @@
+name: Windows desktop build
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - windows-desktop
+      - main
+  pull_request:
+    paths:
+      - windows/**
+      - .github/workflows/windows.yml
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    name: Build Windows x64 app and installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze
+        run: flutter analyze
+
+      - name: Test
+        run: flutter test
+
+      - name: Bundle FFmpeg (offline export)
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File windows/runner/ffmpeg/fetch_ffmpeg.ps1
+          Get-Item windows/runner/ffmpeg/ffmpeg.exe, windows/runner/ffmpeg/ffprobe.exe | Select-Object Name, Length
+
+      - name: Bundle Whisper engine (offline speech to text, no model)
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File windows/runner/whisper/fetch_whisper.ps1
+          Get-Item windows/runner/whisper/whisper-cli.exe | Select-Object Name, Length
+
+      - name: Build Windows release
+        run: flutter build windows --release
+
+      - name: Check bundled FFmpeg next to the app
+        shell: pwsh
+        run: |
+          $dir = "build/windows/x64/runner/Release"
+          foreach ($tool in @("ffmpeg.exe", "ffprobe.exe", "zeron_ai_video_studio.exe")) {
+            if (-not (Test-Path (Join-Path $dir $tool))) { throw "$tool is missing from $dir" }
+          }
+          if (-not (Test-Path (Join-Path $dir "whisper/whisper-cli.exe"))) { throw "whisper/whisper-cli.exe is missing from $dir" }
+          Get-ChildItem $dir | Select-Object Name, Length
+
+      - name: Build installer (Inno Setup)
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "windows\installer\zeron_setup.iss"
+          Get-ChildItem build/installer | Select-Object Name, Length
+
+      - name: Upload portable app
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeron-windows-portable
+          path: build/windows/x64/runner/Release/
+          if-no-files-found: error
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: zeron-windows-installer
+          path: build/installer/*.exe
+          if-no-files-found: error
