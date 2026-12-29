@@ -71,7 +71,7 @@ class AudioMeasureService {
     required String inputPath,
     required AudioProcessSettings settings,
     int durationMs = 0,
-    int gain = 1,
+    double gain = 1,
   }) async {
     await scratchDirectory.create(recursive: true);
     final output = p.join(
