@@ -1,9 +1,8 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
 import 'package:zeron_ai_video_studio/core/routing/app_routes.dart';
-import 'package:zeron_ai_video_studio/core/theme/app_colors.dart';
 import 'package:zeron_ai_video_studio/core/theme/app_tokens.dart';
 import 'package:zeron_ai_video_studio/engines/ai_director.dart';
 import 'package:zeron_ai_video_studio/engines/ai_director_mode.dart';
@@ -14,8 +13,6 @@ import 'package:zeron_ai_video_studio/engines/rule_based_director.dart';
 import 'package:zeron_ai_video_studio/features/projects/data/project_repository.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
-import 'package:zeron_ai_video_studio/timeline/timeline_commands.dart';
-import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
 class AiDirectorScreen extends StatefulWidget {
   const AiDirectorScreen({super.key, required this.projectId});
@@ -31,6 +28,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
   bool _loading = true;
   String? _error;
   DirectorPlan? _plan;
+  Set<String> _acceptedIds = <String>{};
   bool _running = false;
   final TextEditingController _commandController = TextEditingController();
   String? _commandReply;
@@ -73,6 +71,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
       if (!mounted) return;
       setState(() {
         _plan = plan;
+        _acceptedIds = plan.steps.map((s) => s.id).toSet();
         _running = false;
       });
     } catch (e) {
@@ -89,13 +88,66 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
     final plan = _plan;
     if (project == null || plan == null) return;
     final director = RuleBasedDirector();
-    final after = await director.applyPlan(project, plan);
+    final after = await director.applyPlan(project, plan, acceptedStepIds: _acceptedIds);
+    if (!mounted) return;
     final repo = context.read<ProjectRepository>();
     await repo.save(after);
     if (!mounted) return;
     setState(() {
       _project = after;
       _plan = null;
+    });
+  }
+
+  Future<void> _editStep(DirectorStep step) async {
+    final startCtrl = TextEditingController(text: '${step.startMs ?? 0}');
+    final endCtrl = TextEditingController(text: '${step.endMs ?? 0}');
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تعديل'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(controller: startCtrl, decoration: const InputDecoration(labelText: 'startMs')),
+            TextField(controller: endCtrl, decoration: const InputDecoration(labelText: 'endMs')),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حفظ')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final newStart = int.tryParse(startCtrl.text);
+    final newEnd = int.tryParse(endCtrl.text);
+    final plan = _plan;
+    if (plan == null) return;
+    final updatedSteps = plan.steps.map((s) {
+      if (s.id != step.id) return s;
+      return DirectorStep(
+        id: s.id,
+        kind: s.kind,
+        description: s.description,
+        trackId: s.trackId,
+        clipId: s.clipId,
+        startMs: newStart ?? s.startMs,
+        endMs: newEnd ?? s.endMs,
+        parameters: s.parameters,
+      );
+    }).toList();
+    setState(() {
+      _plan = DirectorPlan(
+        id: plan.id,
+        title: plan.title,
+        summary: plan.summary,
+        steps: updatedSteps,
+        createdAt: plan.createdAt,
+        localeCode: plan.localeCode,
+        estimatedDurationMs: plan.estimatedDurationMs,
+        directorMode: plan.directorMode,
+      );
     });
   }
 
@@ -108,6 +160,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
     try {
       final cmd = await interp.parse(text, localeCode: 'ar', project: project);
       final outcome = await interp.execute(cmd, project);
+      if (!mounted) return;
       final repo = context.read<ProjectRepository>();
       await repo.save(outcome.project);
       if (!mounted) return;
@@ -166,15 +219,59 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
             Text('الوضع: ${plan.directorMode == DirectorMode.localModel ? "نموذج محلي" : "قواعد (احتياطي)"}'),
             Text(plan.summary),
             for (final s in plan.steps)
-              ListTile(
-                title: Text(s.description),
-                subtitle: Text('${s.startMs} - ${s.endMs} ms'),
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  child: Row(
+                    children: [
+                      Checkbox(
+                        value: _acceptedIds.contains(s.id),
+                        onChanged: (v) => setState(() {
+                          if (v == true) {
+                            _acceptedIds.add(s.id);
+                          } else {
+                            _acceptedIds.remove(s.id);
+                          }
+                        }),
+                      ),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(s.description),
+                            Text('${s.startMs} - ${s.endMs} ms', style: Theme.of(context).textTheme.bodySmall),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.edit),
+                        onPressed: () => _editStep(s),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        onPressed: () => setState(() {
+                          _acceptedIds.remove(s.id);
+                          _plan = DirectorPlan(
+                            id: plan.id,
+                            title: plan.title,
+                            summary: plan.summary,
+                            steps: plan.steps.where((x) => x.id != s.id).toList(),
+                            createdAt: plan.createdAt,
+                            localeCode: plan.localeCode,
+                            estimatedDurationMs: plan.estimatedDurationMs,
+                            directorMode: plan.directorMode,
+                          );
+                        }),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             Row(
               children: [
                 FilledButton(onPressed: _applyPlan, child: const Text('تطبيق')),
                 const SizedBox(width: 8),
-                OutlinedButton(onPressed: () => setState(() => _plan = null), child: Text(l10n.actionCancel)),
+                OutlinedButton(onPressed: () => setState(() { _plan = null; _acceptedIds = <String>{}; }), child: Text(l10n.actionCancel)),
               ],
             ),
           ],
