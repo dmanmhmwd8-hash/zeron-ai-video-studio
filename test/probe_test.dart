@@ -10,6 +10,9 @@ import 'package:zeron_ai_video_studio/features/projects/domain/media_source.dart
 
 String _fixture(String name) => '${Directory.current.path}/test/fixtures/$name';
 
+final bool _hasSampleVideo = File(_fixture('sample_video.mp4')).existsSync();
+final bool _hasSampleImageJpg = File(_fixture('sample_image.jpg')).existsSync();
+
 void main() {
   group('IsoBmffProbe', () {
     const probe = IsoBmffProbe();
@@ -26,7 +29,7 @@ void main() {
       expect(result.hasAudio, isTrue);
       expect(result.codec, 'avc1');
       expect(result.hasUsefulData, isTrue);
-    });
+    }, skip: _hasSampleVideo ? null : 'sample_video.mp4 missing');
 
     test('reads an audio-only M4A file', () async {
       final result = await probe.probe(_fixture('sample_audio.m4a'), MediaType.audio);
@@ -48,7 +51,7 @@ void main() {
       expect(result.hasAudio, isTrue);
       expect(result.codec, 'mp4a');
       expect(result.durationMs, closeTo(1200, 25));
-    });
+    }, skip: _hasSampleVideo ? null : 'sample_video.mp4 missing');
 
     test('a file without a moov box throws FormatException', () async {
       final tempDir = await Directory.systemTemp.createTemp('zeron_probe_test_');
@@ -79,7 +82,7 @@ void main() {
       expect(result.codec, 'jpeg');
       expect(result.hasAudio, isFalse);
       expect(result.durationMs, isNull);
-    });
+    }, skip: _hasSampleImageJpg ? null : 'sample_image.jpg missing');
 
     test('reads PNG dimensions from the fixture', () async {
       final result = await probe.probe(_fixture('sample_image.png'), MediaType.image);
@@ -157,7 +160,7 @@ void main() {
         const MediaProbeResult(durationMs: 5000, width: 1920, height: 1080, fps: 23.976, hasAudio: true, codec: 'hvc1'),
       );
       final header = _RecordingProber(const MediaProbeResult(width: 100, height: 50, hasAudio: false, codec: 'png'));
-      final fallback = _RecordingProber(const MediaProbeResult(durationMs: 9999, width: 640, height: 360, hasAudio: null));
+      final fallback = _RecordingProber(const MediaProbeResult(durationMs: 9999, hasAudio: true));
       final composite = CompositeMediaProber(isoBmffProbe: iso, imageHeaderProbe: header, fallbackProber: fallback);
 
       final imageResult = await composite.probe('/tmp/pic.png', MediaType.image);

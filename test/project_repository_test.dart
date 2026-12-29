@@ -4,6 +4,7 @@ import 'dart:math';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:zeron_ai_video_studio/core/storage/storage_manager.dart';
 import 'package:zeron_ai_video_studio/core/utils/id_generator.dart';
@@ -43,7 +44,7 @@ void main() {
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('zeron_repo_test_');
-    storage = StorageManager(baseDirectory: Directory('${tempDir.path}/zeron_studio'));
+    storage = StorageManager(baseDirectory: Directory(p.join(tempDir.path, 'zeron_studio')));
     now = DateTime.utc(2026, 3, 1, 10, 0);
     repository = buildRepository();
   });
@@ -162,9 +163,9 @@ void main() {
       final second = await repository.create(_draft.copyWith(name: 'Second'));
 
       // Add one copied media file with a thumbnail to the first project.
-      final mediaFile = File('${storage.mediaDirectory(first.id).path}/m_test.mp4');
+      final mediaFile = File(p.join(storage.mediaDirectory(first.id).path, 'm_test.mp4'));
       await mediaFile.writeAsBytes(List<int>.filled(2048, 7));
-      final thumbFile = File('${storage.thumbnailsDirectory(first.id).path}/m_test.jpg');
+      final thumbFile = File(p.join(storage.thumbnailsDirectory(first.id).path, 'm_test.jpg'));
       await thumbFile.writeAsBytes(onePixelPng);
       now = DateTime.utc(2026, 3, 1, 12, 0);
       await repository.save(
@@ -200,11 +201,11 @@ void main() {
 
     test('an unreadable project stays visible as a corrupted summary', () async {
       final healthy = await repository.create(_draft);
-      final brokenDir = Directory('${storage.projectsDirectory.path}/p_broken');
+      final brokenDir = Directory(p.join(storage.projectsDirectory.path, 'p_broken'));
       await brokenDir.create(recursive: true);
-      await File('${brokenDir.path}/project.json').writeAsString('{"schemaVersion": 1, "id": "p_broken"}');
+      await File(p.join(brokenDir.path, 'project.json')).writeAsString('{"schemaVersion": 1, "id": "p_broken"}');
       // A folder without project.json is ignored.
-      await Directory('${storage.projectsDirectory.path}/junk').create();
+      await Directory(p.join(storage.projectsDirectory.path, 'junk')).create();
 
       final summaries = await repository.list();
       expect(summaries, hasLength(2));
@@ -215,9 +216,9 @@ void main() {
     });
 
     test('projects from a newer schema version are reported as corrupted', () async {
-      final dir = Directory('${storage.projectsDirectory.path}/p_future');
+      final dir = Directory(p.join(storage.projectsDirectory.path, 'p_future'));
       await dir.create(recursive: true);
-      await File('${dir.path}/project.json').writeAsString('{"schemaVersion": 99, "id": "p_future"}');
+      await File(p.join(dir.path, 'project.json')).writeAsString('{"schemaVersion": 99, "id": "p_future"}');
 
       final summaries = await repository.list();
       expect(summaries.single.isCorrupted, isTrue);

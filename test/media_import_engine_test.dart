@@ -5,6 +5,7 @@ import 'dart:math';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:zeron_ai_video_studio/core/storage/storage_manager.dart';
 import 'package:zeron_ai_video_studio/core/utils/id_generator.dart';
@@ -39,16 +40,16 @@ void main() {
   }
 
   Future<File> sourceFile(String name, List<int> bytes) async {
-    final file = File('${inbox.path}/$name');
+    final file = File(p.join(inbox.path, name));
     await file.writeAsBytes(bytes, flush: true);
     return file;
   }
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('zeron_import_test_');
-    inbox = Directory('${tempDir.path}/inbox');
+    inbox = Directory(p.join(tempDir.path, 'inbox'));
     await inbox.create();
-    storage = StorageManager.inAppDocuments(Directory('${tempDir.path}/documents'));
+    storage = StorageManager.inAppDocuments(Directory(p.join(tempDir.path, 'documents')));
     await storage.ensureProjectLayout(_projectId);
     prober = FakeMediaProber(
       results: {
@@ -71,7 +72,13 @@ void main() {
   });
 
   tearDown(() async {
-    if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    if (await tempDir.exists()) {
+      try {
+        await tempDir.delete(recursive: true);
+      } on FileSystemException {
+        // Windows may keep file handles open briefly; ignore cleanup failures.
+      }
+    }
   });
 
   group('copy mode', () {
@@ -136,15 +143,15 @@ void main() {
       expect(audio.hasAudio, isTrue);
       expect(audio.width, isNull);
       expect(audio.thumbnailPath, isNull);
-      expect(File('${storage.thumbnailDirectoryForTest(_projectId)}/${audio.id}.jpg').existsSync(), isFalse);
+      expect(File(p.join(storage.thumbnailDirectoryForTest(_projectId), '${audio.id}.jpg')).existsSync(), isFalse);
 
       // Thumbnail generator was only asked for visual media.
       expect(thumbnails.calls, hasLength(2));
       // The prober read the stored copies (not the originals).
-      expect(prober.probedPaths, [
-        copiedVideo.path,
-        File(storage.resolveProjectPath(_projectId, image.relativePath)!).path,
-        File(storage.resolveProjectPath(_projectId, audio.relativePath)!).path,
+      expect(prober.probedPaths.map(p.normalize), [
+        p.normalize(copiedVideo.path),
+        p.normalize(File(storage.resolveProjectPath(_projectId, image.relativePath)!).path),
+        p.normalize(File(storage.resolveProjectPath(_projectId, audio.relativePath)!).path),
       ]);
     });
 
