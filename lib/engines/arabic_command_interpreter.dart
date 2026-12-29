@@ -1,8 +1,6 @@
 import 'package:zeron_ai_video_studio/engines/ai_command_interpreter.dart';
 import 'package:zeron_ai_video_studio/engines/engine_types.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
-import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
-import 'package:zeron_ai_video_studio/timeline/timeline_commands.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
 class ArabicCommandInterpreter implements AiCommandInterpreter {

@@ -1,3 +1,4 @@
+import 'package:zeron_ai_video_studio/engines/ai_director.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart' show findClip;

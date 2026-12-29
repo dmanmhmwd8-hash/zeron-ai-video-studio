@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:zeron_ai_video_studio/engines/ai_command_interpreter.dart';
 import 'package:zeron_ai_video_studio/engines/ai_director.dart';
 import 'package:zeron_ai_video_studio/engines/ai_director_mode.dart';
 import 'package:zeron_ai_video_studio/engines/arabic_command_interpreter.dart';
@@ -11,7 +10,6 @@ import 'package:zeron_ai_video_studio/engines/rule_based_director.dart';
 import 'package:zeron_ai_video_studio/engines/timecode_validator.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
-import 'package:zeron_ai_video_studio/timeline/timeline_commands.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
 import 'support/timeline_fixtures.dart';
