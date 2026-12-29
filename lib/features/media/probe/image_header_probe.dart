@@ -114,7 +114,7 @@ class ImageHeaderProbe implements MediaProber {
         final width = _u16le(bytes, 26) & 0x3FFF;
         final height = _u16le(bytes, 28) & 0x3FFF;
         if (width <= 0 || height <= 0) return null;
-        return ImageDimensions(width: width, height: height, format: 'jpeg');
+        return ImageDimensions(width: width, height: height, format: 'webp');
       case 'VP8L':
         if (bytes[20] != 0x2F) return null;
         final bits = _u32le(bytes, 21);

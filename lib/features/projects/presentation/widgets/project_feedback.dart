@@ -86,9 +86,7 @@ Future<void> confirmAndRemoveMedia(
 /// The "what comes next" card. Plain information, no button: later phases are
 /// not reachable from here until they exist.
 class NextPhaseInfoCard extends StatelessWidget {
-  const NextPhaseInfoCard({
-    super.key,
-  });
+  const NextPhaseInfoCard({super.key});
 
   @override
   Widget build(BuildContext context) {
