@@ -1,0 +1,57 @@
+/// Every route path of the app in one place.
+///
+/// Phase 1 registers only the routes listed under "Phase 1". The paths under
+/// "Later phases" are reserved and deliberately NOT registered in the router:
+/// no screen links to them, so nothing can look like a working feature
+/// before it exists. When a phase lands, register its route in `app_router.dart`.
+abstract final class AppRoutes {
+  // Phase 1 — registered.
+  static const String splash = '/';
+  static const String onboarding = '/onboarding';
+  static const String home = '/home';
+  static const String library = '/library';
+  static const String settings = '/settings';
+  static const String newProject = '/projects/new';
+  static const String projectDetail = '/projects/:id';
+  static const String projectMedia = '/projects/:id/media';
+
+  // Phase 2 — registered.
+  static const String editorWorkspace = '/projects/:id/editor';
+
+  // Phase 3 — registered.
+  static const String export = '/projects/:id/export';
+
+  // Phase 5 — registered.
+  static const String subtitles = '/projects/:id/subtitles';
+
+  // Phase 6 — registered.
+  static const String audio = '/projects/:id/audio';
+  static const String effects = '/projects/:id/effects';
+  static const String aiTools = '/projects/:id/ai-tools';
+
+  static String project(String projectId) => '/projects/$projectId';
+  static String projectMediaImport(String projectId) => '/projects/$projectId/media';
+
+  // Later phases — defined, not registered.
+  static const String timelineEditor = '/projects/:id/timeline';
+  static const String aiDirector = '/projects/:id/ai-director';
+  static const String colorGrading = '/projects/:id/color';
+
+  static String project(String projectId) => '/projects/$projectId';
+  static String projectMediaImport(String projectId) => '/projects/$projectId/media';
+
+  // Later phases — defined, not registered.
+  static const String timelineEditor = '/projects/:id/timeline';
+  static const String aiDirector = '/projects/:id/ai-director';
+  static const String colorGrading = '/projects/:id/color';
+
+  static String editorWorkspaceFor(String projectId) => '/projects/$projectId/editor';
+  static String timelineEditorFor(String projectId) => '/projects/$projectId/timeline';
+  static String aiDirectorFor(String projectId) => '/projects/$projectId/ai-director';
+  static String aiToolsFor(String projectId) => '/projects/$projectId/ai-tools';
+  static String effectsFor(String projectId) => '/projects/$projectId/effects';
+  static String audioFor(String projectId) => '/projects/$projectId/audio';
+  static String subtitlesFor(String projectId) => '/projects/$projectId/subtitles';
+  static String colorGradingFor(String projectId) => '/projects/$projectId/color';
+  static String exportFor(String projectId) => '/projects/$projectId/export';
+}
