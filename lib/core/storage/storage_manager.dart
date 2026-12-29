@@ -158,4 +158,93 @@ class StorageManager {
       if (entity is! Directory) continue;
       final name = p.basename(entity.path);
       if (!isSafeProjectId(name)) continue;
-      if (await File(p.join(entity.path,
+      if (await File(p.join(entity.path, 'project.json')).exists()) {
+        ids.add(name);
+      }
+    }
+    return ids;
+  }
+
+  Future<bool> projectExists(String projectId) =>
+      projectFile(projectId).exists();
+
+  /// Deletes one project folder, including all copied media and thumbnails.
+  Future<void> deleteProject(String projectId) async {
+    final dir = projectDirectory(projectId);
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+  }
+
+  /// Deletes every project folder. Language and accent preferences are stored
+  /// outside this root and stay untouched.
+  Future<void> deleteAll() async {
+    final dir = projectsDirectory;
+    if (await dir.exists()) {
+      await dir.delete(recursive: true);
+    }
+    await ensureRoot();
+  }
+
+  /// Walks the projects folder and adds up file sizes.
+  ///
+  /// Pass [projectId] to measure a single project. The scan is asynchronous
+  /// and never reads file contents.
+  Future<StorageUsage> computeUsage({String? projectId}) async {
+    final roots = <Directory>[];
+    if (projectId != null) {
+      if (!await projectDirectory(projectId).exists()) return StorageUsage.empty;
+      roots.add(projectDirectory(projectId));
+    } else {
+      if (!await projectsDirectory.exists()) return StorageUsage.empty;
+      await for (final entity in projectsDirectory.list(followLinks: false)) {
+        if (entity is Directory) roots.add(entity);
+      }
+    }
+
+    var projectCount = 0;
+    var mediaBytes = 0;
+    var thumbnailBytes = 0;
+    var mediaFiles = 0;
+    var thumbnailFiles = 0;
+    var totalBytes = 0;
+
+    for (final root in roots) {
+      projectCount++;
+      final mediaDir = p.join(root.path, 'media');
+      final thumbsDir = p.join(root.path, 'thumbnails');
+      await for (final entity in root.list(recursive: true, followLinks: false)) {
+        if (entity is! File) continue;
+        final int size;
+        try {
+          size = await entity.length();
+        } on FileSystemException {
+          continue;
+        }
+        totalBytes += size;
+        if (p.isWithin(mediaDir, entity.path)) {
+          mediaBytes += size;
+          mediaFiles++;
+        } else if (p.isWithin(thumbsDir, entity.path)) {
+          thumbnailBytes += size;
+          thumbnailFiles++;
+        }
+      }
+    }
+
+    return StorageUsage(
+      projectsDirectoryBytes: totalBytes,
+      mediaBytes: mediaBytes,
+      thumbnailBytes: thumbnailBytes,
+      projectCount: projectCount,
+      mediaFileCount: mediaFiles,
+      thumbnailFileCount: thumbnailFiles,
+    );
+  }
+
+  void _ensureSafeId(String projectId) {
+    if (!isSafeProjectId(projectId)) {
+      throw ArgumentError.value(projectId, 'projectId', 'Unsafe project id');
+    }
+  }
+}
