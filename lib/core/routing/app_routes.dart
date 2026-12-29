@@ -37,14 +37,6 @@ abstract final class AppRoutes {
   static const String aiDirector = '/projects/:id/ai-director';
   static const String colorGrading = '/projects/:id/color';
 
-  static String project(String projectId) => '/projects/$projectId';
-  static String projectMediaImport(String projectId) => '/projects/$projectId/media';
-
-  // Later phases — defined, not registered.
-  static const String timelineEditor = '/projects/:id/timeline';
-  static const String aiDirector = '/projects/:id/ai-director';
-  static const String colorGrading = '/projects/:id/color';
-
   static String editorWorkspaceFor(String projectId) => '/projects/$projectId/editor';
   static String timelineEditorFor(String projectId) => '/projects/$projectId/timeline';
   static String aiDirectorFor(String projectId) => '/projects/$projectId/ai-director';

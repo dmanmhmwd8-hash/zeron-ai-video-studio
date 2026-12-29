@@ -1,3 +1,79 @@
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 
-/// Normalized waveform peaks for drawing an audio clip.\nclass AudioWaveform {\n  const AudioWaveform({\n    required this.mediaId,\n    required this.durationMs,\n    required this.peaks,\n    required this.sampleRate,\n  });\n\n  final String mediaId;\n  final int durationMs;\n\n  /// Peak amplitude per bucket, each value between 0 and 1.\n  final List<double> peaks;\n  final int sampleRate;\n}\n\n/// Loudness at one point of the timeline.\nclass AudioLevels {\n  const AudioLevels({\n    required this.peakDb,\n    required this.rmsDb,\n    this.isClipping = false,\n  });\n\n  final double peakDb;\n  final double rmsDb;\n  final bool isClipping;\n}\n\n/// PCM audio produced by a mixdown, ready for the encoder.\nclass AudioMixdown {\n  const AudioMixdown({\n    required this.pcm16Bytes,\n    required this.sampleRate,\n    required this.channels,\n    required this.startMs,\n    required this.durationMs,\n  });\n\n  /// Interleaved signed 16-bit little-endian samples.\n  final List<int> pcm16Bytes;\n  final int sampleRate;\n  final int channels;\n  final int startMs;\n  final int durationMs;\n}\n\n/// Waveforms, levels, mixing, fades and loudness for audio tracks.\n///\n/// Phase 1 defines the contract only. The real mixer arrives with the FFmpeg\n/// audio engine in a later phase.\nabstract interface class AudioEngine {\n  /// Opens the project's audio sources and prepares the mixer graph.\n  Future<void> prepare(Project project);\n\n  /// Computes waveform peaks for one audio (or video) source.\n  Future<AudioWaveform> loadWaveform({\n    required String mediaId,\n    required String filePath,\n    int buckets = 300,\n  });\n\n  /// Meter values at [timelineMs], used in the audio mixer.\n  Future<AudioLevels> levelsAt(Project project, int timelineMs);\n\n  /// Mixes `[startMs, endMs)` to PCM 16-bit using the project's audio\n  /// settings and the enabled audio and video clips.\n  Future<AudioMixdown> mixdown(\n    Project project, {\n    required int startMs,\n    required int endMs,\n  });\n\n  /// Releases decoders and native buffers.\n  Future<void> release();\n}\n
+/// Normalized waveform peaks for drawing an audio clip.
+class AudioWaveform {
+  const AudioWaveform({
+    required this.mediaId,
+    required this.durationMs,
+    required this.peaks,
+    required this.sampleRate,
+  });
+
+  final String mediaId;
+  final int durationMs;
+
+  /// Peak amplitude per bucket, each value between 0 and 1.
+  final List<double> peaks;
+  final int sampleRate;
+}
+
+/// Loudness at one point of the timeline.
+class AudioLevels {
+  const AudioLevels({
+    required this.peakDb,
+    required this.rmsDb,
+    this.isClipping = false,
+  });
+
+  final double peakDb;
+  final double rmsDb;
+  final bool isClipping;
+}
+
+/// PCM audio produced by a mixdown, ready for the encoder.
+class AudioMixdown {
+  const AudioMixdown({
+    required this.pcm16Bytes,
+    required this.sampleRate,
+    required this.channels,
+    required this.startMs,
+    required this.durationMs,
+  });
+
+  /// Interleaved signed 16-bit little-endian samples.
+  final List<int> pcm16Bytes;
+  final int sampleRate;
+  final int channels;
+  final int startMs;
+  final int durationMs;
+}
+
+/// Waveforms, levels, mixing, fades and loudness for audio tracks.
+///
+/// Phase 1 defines the contract only. The real mixer arrives with the FFmpeg
+/// audio engine in a later phase.
+abstract interface class AudioEngine {
+  /// Opens the project's audio sources and prepares the mixer graph.
+  Future<void> prepare(Project project);
+
+  /// Computes waveform peaks for one audio (or video) source.
+  Future<AudioWaveform> loadWaveform({
+    required String mediaId,
+    required String filePath,
+    int buckets = 300,
+  });
+
+  /// Meter values at [timelineMs], used in the audio mixer.
+  Future<AudioLevels> levelsAt(Project project, int timelineMs);
+
+  /// Mixes `[startMs, endMs)` to PCM 16-bit using the project's audio
+  /// settings and the enabled audio and video clips.
+  Future<AudioMixdown> mixdown(
+    Project project, {
+    required int startMs,
+    required int endMs,
+  });
+
+  /// Releases decoders and native buffers.
+  Future<void> release();
+}

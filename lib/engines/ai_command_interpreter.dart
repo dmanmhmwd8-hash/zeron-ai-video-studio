@@ -1,3 +1,69 @@
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 
-/// Parsed command from natural language.\n///\n/// Phase 1 defines the contract only.\nclass AiCommand {\n  const AiCommand({\n    required this.intent,\n    required this.args,\n    this.confidence = 1.0,\n  });\n\n  final String intent;\n  final Map<String, dynamic> args;\n  final double confidence;\n}\n\n/// Result of running an AI command.\nclass AiCommandOutcome {\n  const AiCommandOutcome({\n    required this.applied,\n    required this.message,\n    this.project,\n  });\n\n  final bool applied;\n  final String message;\n  final Project? project;\n}\n\n/// Converts natural language into structured editing commands and runs them\n/// through the timeline engine.\n///\n/// Phase 1 defines the contract only.\nabstract interface class AiCommandInterpreter {\n  /// Parses [utterance] into a structured command. Throws\n  /// `EngineException(code: 'not_understood')` when no intent matches.\n  Future<AiCommand> parse(String utterance, {required String localeCode, Project? project});\n\n  /// Runs [command] against [project]. Never throws for user errors; returns\n  /// an outcome with `applied = false` and an explanatory message instead.\n  Future<AiCommandOutcome> execute(AiCommand command, Project project);\n\n  /// Example commands for the command bar, in [localeCode].\n  Future<List<String>> suggestions(Project project, {required String localeCode});\n}\n
+/// A natural-language command after parsing.
+class AiCommand {
+  const AiCommand({
+    required this.id,
+    required this.utterance,
+    required this.intent,
+    required this.localeCode,
+    this.parameters = const {},
+  });
+
+  final String id;
+
+  /// The original sentence, kept so the UI can show what was understood.
+  final String utterance;
+
+  /// Stable intent name, for example `trim_clip`, `add_title` or `set_speed`.
+  final String intent;
+
+  /// Language of [utterance] (`ar` or `en`).
+  final String localeCode;
+
+  /// Intent parameters extracted from the sentence.
+  final Map<String, dynamic> parameters;
+}
+
+/// Outcome of running one command against the project.
+class AiCommandOutcome {
+  const AiCommandOutcome({
+    required this.commandId,
+    required this.project,
+    required this.message,
+    this.applied = true,
+    this.createdClipIds = const [],
+  });
+
+  final String commandId;
+
+  /// The project after the command. Identical to the input when
+  /// [applied] is false.
+  final Project project;
+
+  /// Reply shown to the owner, in the command's language.
+  final String message;
+
+  /// False when the command was understood but not applied, for example
+  /// because a target clip was not found.
+  final bool applied;
+  final List<String> createdClipIds;
+}
+
+/// An intercom-style command bar: the owner types or says an edit ("cut the
+/// first clip to five seconds"), the interpreter maps it to a structured
+/// command and runs it through the timeline engine.
+///
+/// Phase 1 defines the contract only.
+abstract interface class AiCommandInterpreter {
+  /// Parses [utterance] into a structured command. Throws
+  /// `EngineException(code: 'not_understood')` when no intent matches.
+  Future<AiCommand> parse(String utterance, {required String localeCode, Project? project});
+
+  /// Runs [command] against [project]. Never throws for user errors; returns
+  /// an outcome with `applied = false` and an explanatory message instead.
+  Future<AiCommandOutcome> execute(AiCommand command, Project project);
+
+  /// Example commands for the command bar, in [localeCode].
+  Future<List<String>> suggestions(Project project, {required String localeCode});
+}
