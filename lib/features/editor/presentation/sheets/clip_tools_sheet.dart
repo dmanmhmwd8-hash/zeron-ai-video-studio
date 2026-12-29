@@ -211,208 +211,257 @@ class _ClipToolsSheetState extends State<ClipToolsSheet> {
                     ),
                   ],
                 ),
-                const SizedBox(height: AppSpacing.sm),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('toolsApplyTrim'),
-                  onPressed: locked ? null : () => _applyTrim(clip),
-                  icon: const Icon(Symbols.check_rounded, size: 18),
-                  label: Text(l10n.editorApply),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.tonal(
+                    key: const ValueKey('toolsTrimApply'),
+                    onPressed: locked ? null : () => _applyTrim(clip),
+                    child: Text(l10n.editorTrimApply),
+                  ),
                 ),
-                const SizedBox(height: AppSpacing.md),
+                const SizedBox(height: AppSpacing.sm),
 
-                // ---- Speed and pitch -----------------------------------------
+                // ---- Speed and pitch ----------------------------------------
                 _sectionTitle(theme, l10n.editorSpeed),
+                _slider(
+                  context,
+                  key: 'toolsSpeedSlider',
+                  label: l10n.editorSpeedValue(formatSpeed(clip.speed)),
+                  value: _val('speed', clip.speed).clamp(editorMinSpeed, editorMaxSpeed).toDouble(),
+                  min: editorMinSpeed,
+                  max: editorMaxSpeed,
+                  divisions: 75,
+                  enabled: !locked,
+                ),
+                Text(l10n.editorSpeedPitch, style: theme.textTheme.labelMedium),
+                const SizedBox(height: AppSpacing.xxs),
                 Wrap(
                   spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
                   children: [
-                    for (final speed in const [0.5, 1.0, 1.5, 2.0])
-                      ChoiceChip(
-                        key: ValueKey('toolsSpeed-${formatSpeed(speed)}'),
-                        label: Text(l10n.editorSpeedValue(formatSpeed(speed))),
-                        selected: (clip.speed - speed).abs() < 0.001,
-                        onSelected: locked ? null : (_) => _controller.setClipSpeed(clip.id, speed),
-                      ),
+                    ChoiceChip(
+                      key: const ValueKey('toolsPitchPreserve'),
+                      label: Text(l10n.editorPitchPreserve),
+                      selected: clipPitchMode(clip) == pitchModePreserve,
+                      onSelected: locked ? null : (_) => _apply(() => _controller.setClipPitchMode(clip.id, pitchModePreserve)),
+                    ),
+                    ChoiceChip(
+                      key: const ValueKey('toolsPitchChange'),
+                      label: Text(l10n.editorPitchChange),
+                      selected: clipPitchMode(clip) == pitchModeChange,
+                      onSelected: locked ? null : (_) => _apply(() => _controller.setClipPitchMode(clip.id, pitchModeChange)),
+                    ),
                   ],
-                ),
-                const SizedBox(height: AppSpacing.xs),
-                SegmentedButton<String>(
-                  key: const ValueKey('toolsPitchMode'),
-                  segments: [
-                    ButtonSegment(value: 'preserve', label: Text(l10n.editorPitchPreserve)),
-                    ButtonSegment(value: 'change', label: Text(l10n.editorPitchChange)),
-                  ],
-                  selected: {clip.pitchMode},
-                  onSelectionChanged: locked ? null : (selection) => _controller.setClipPitchMode(clip.id, selection.first),
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // ---- Transform ----------------------------------------------
-                _sectionTitle(theme, l10n.editorTransform),
-                _sliderRow(
-                  l10n.editorPositionX,
-                  _val('posX', clip.transform.positionX),
-                  -1,
-                  1,
-                  (v) => setState(() => _pending['posX'] = v),
-                  (v) => _setTransform(clip, clip.transform.copyWith(positionX: v)),
-                  locked,
-                ),
-                _sliderRow(
-                  l10n.editorPositionY,
-                  _val('posY', clip.transform.positionY),
-                  -1,
-                  1,
-                  (v) => setState(() => _pending['posY'] = v),
-                  (v) => _setTransform(clip, clip.transform.copyWith(positionY: v)),
-                  locked,
-                ),
-                _sliderRow(
-                  l10n.editorScale,
-                  _val('scale', clip.transform.scaleX),
-                  0.1,
-                  4,
-                  (v) => setState(() => _pending['scale'] = v),
-                  (v) => _setTransform(clip, clip.transform.copyWith(scaleX: v, scaleY: v)),
-                  locked,
-                ),
-                _sliderRow(
-                  l10n.editorRotation,
-                  _val('rotation', clip.transform.rotationDeg.toDouble()),
-                  -180,
-                  180,
-                  (v) => setState(() => _pending['rotation'] = v),
-                  (v) => _setTransform(clip, clip.transform.copyWith(rotationDeg: v.round())),
-                  locked,
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                Wrap(
-                  spacing: AppSpacing.xs,
-                  runSpacing: AppSpacing.xxs,
-                  children: [
-                    for (final preset in const [('16:9', 16 / 9), ('9:16', 9 / 16), ('1:1', 1.0), ('4:3', 4 / 3)])
-                      ActionChip(
-                        key: ValueKey('toolsCrop-${preset.$1}'),
-                        label: Text(preset.$1),
-                        onPressed: locked ? null : () => _setTransform(clip, clip.transform.copyWith(crop: _cropForAspect(clip.transform.crop, frame.width / frame.height, preset.$2))),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.md),
 
-                // ---- Colour --------------------------------------------------
-                _sectionTitle(theme, l10n.editorColor),
-                _sliderRow(
-                  l10n.editorExposure,
-                  _val('exposure', (clip.color?.exposure ?? 0)),
-                  -2,
-                  2,
-                  (v) => setState(() => _pending['exposure'] = v),
-                  (v) => _controller.setClipColor(clip.id, (clip.color ?? ColorAdjustments.neutral).copyWith(exposure: v)),
-                  locked,
+                // ---- Transform and crop -------------------------------------
+                _sectionTitle(theme, l10n.editorTransform),
+                Text(l10n.editorTransformHint, style: theme.textTheme.bodySmall),
+                _slider(
+                  context,
+                  key: 'toolsPositionX',
+                  label: '${l10n.editorPositionX}: ${_val('px', clip.transform.positionX).toStringAsFixed(2)}',
+                  value: _val('px', clip.transform.positionX).clamp(-1.0, 1.0).toDouble(),
+                  min: -1,
+                  max: 1,
+                  divisions: 40,
+                  enabled: !locked,
+                  onDone: (v) => _setTransform(clip, clip.transform.copyWith(positionX: v)),
                 ),
-                _sliderRow(
-                  l10n.editorContrast,
-                  _val('contrast', (clip.color?.contrast ?? 0)),
-                  -1,
-                  1,
-                  (v) => setState(() => _pending['contrast'] = v),
-                  (v) => _controller.setClipColor(clip.id, (clip.color ?? ColorAdjustments.neutral).copyWith(contrast: v)),
-                  locked,
+                _slider(
+                  context,
+                  key: 'toolsPositionY',
+                  label: '${l10n.editorPositionY}: ${_val('py', clip.transform.positionY).toStringAsFixed(2)}',
+                  value: _val('py', clip.transform.positionY).clamp(-1.0, 1.0).toDouble(),
+                  min: -1,
+                  max: 1,
+                  divisions: 40,
+                  enabled: !locked,
+                  onDone: (v) => _setTransform(clip, clip.transform.copyWith(positionY: v)),
                 ),
-                _sliderRow(
-                  l10n.editorSaturation,
-                  _val('saturation', (clip.color?.saturation ?? 0)),
-                  -1,
-                  1,
-                  (v) => setState(() => _pending['saturation'] = v),
-                  (v) => _controller.setClipColor(clip.id, (clip.color ?? ColorAdjustments.neutral).copyWith(saturation: v)),
-                  locked,
-                ),
-                const SizedBox(height: AppSpacing.md),
-
-                // ---- Transition ---------------------------------------------
-                _sectionTitle(theme, l10n.editorTransition),
-                Builder(
-                  builder: (context) {
-                    final project = _controller.project;
-                    final location = project == null ? null : findClip(project, widget.clipId);
-                    final track = location?.track;
-                    final nextClip = track == null ? null : _nextClip(track, clip);
-                    if (nextClip == null) return Text(l10n.editorNoNextClip, style: theme.textTheme.bodySmall);
-                    return Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        DropdownButton<String>(
-                          key: const ValueKey('toolsTransitionType'),
-                          value: _transitionFor(track!, clip, nextClip)?.effectId,
-                          items: [
-                            for (final effect in kTransitionEffects)
-                              DropdownMenuItem(value: effect.id, child: Text(effect.label)),
-                          ],
-                          onChanged: locked ? null : (id) {
-                            if (id == null) return;
-                            _controller.setTransition(
-                              trackId: track.id,
-                              fromClipId: clip.id,
-                              toClipId: nextClip.id,
-                              transitionId: id,
-                              durationMs: _transitionFor(track, clip, nextClip)?.durationMs ?? 500,
-                            );
-                          },
-                        ),
-                        Slider(
-                          key: const ValueKey('toolsTransitionDuration'),
-                          value: (_transitionFor(track, clip, nextClip)?.durationMs ?? 500).toDouble(),
-                          min: 100,
-                          max: 2000,
-                          divisions: 19,
-                          label: '${_transitionFor(track, clip, nextClip)?.durationMs ?? 500} ms',
-                          onChanged: locked ? null : (v) {
-                            final id = _transitionFor(track, clip, nextClip)?.effectId ?? kTransitionEffects.first.id;
-                            _controller.setTransition(
-                              trackId: track.id,
-                              fromClipId: clip.id,
-                              toClipId: nextClip.id,
-                              transitionId: id,
-                              durationMs: v.round(),
-                            );
-                          },
-                        ),
-                      ],
-                    );
+                _slider(
+                  context,
+                  key: 'toolsScale',
+                  label: '${l10n.editorScale}: ${_val('scale', clip.transform.scaleX.abs()).toStringAsFixed(2)}×',
+                  value: _val('scale', clip.transform.scaleX.abs()).clamp(0.2, 3.0).toDouble(),
+                  min: 0.2,
+                  max: 3,
+                  divisions: 56,
+                  enabled: !locked,
+                  onDone: (v) {
+                    final signX = clip.transform.scaleX.isNegative ? -1.0 : 1.0;
+                    final signY = clip.transform.scaleY.isNegative ? -1.0 : 1.0;
+                    _setTransform(clip, clip.transform.copyWith(scaleX: v * signX, scaleY: v * signY));
                   },
                 ),
-                const SizedBox(height: AppSpacing.md),
-
-                // ---- Keyframes ----------------------------------------------
-                _sectionTitle(theme, l10n.editorKeyframes),
-                DropdownButton<String>(
-                  key: const ValueKey('toolsKeyframeProperty'),
-                  value: _keyframeProperty,
-                  items: [
-                    for (final property in KeyframeProperties.all)
-                      DropdownMenuItem(value: property, child: Text(property)),
-                  ],
-                  onChanged: locked ? null : (value) => setState(() => _keyframeProperty = value ?? _keyframeProperty),
+                _slider(
+                  context,
+                  key: 'toolsRotation',
+                  label: '${l10n.editorRotation}: ${_val('rot', clip.transform.rotationDeg).round()}°',
+                  value: _val('rot', clip.transform.rotationDeg).clamp(-180.0, 180.0).toDouble(),
+                  min: -180,
+                  max: 180,
+                  divisions: 72,
+                  enabled: !locked,
+                  onDone: (v) => _setTransform(clip, clip.transform.copyWith(rotationDeg: v)),
                 ),
-                const SizedBox(height: AppSpacing.xs),
-                FilledButton.tonalIcon(
-                  key: const ValueKey('toolsAddKeyframe'),
-                  onPressed: locked ? null : () => _controller.upsertKeyframe(clip.id, property: _keyframeProperty, timeMs: 0),
-                  icon: const Icon(Symbols.add_rounded, size: 18),
-                  label: Text(l10n.editorAddKeyframe),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('toolsFlipH'),
+                      onPressed: locked ? null : () => _setTransform(clip, clip.transform.copyWith(scaleX: -clip.transform.scaleX)),
+                      icon: const Icon(Symbols.flip_rounded, size: 18),
+                      label: Text(l10n.editorFlipH),
+                    ),
+                    OutlinedButton.icon(
+                      key: const ValueKey('toolsFlipV'),
+                      onPressed: locked ? null : () => _setTransform(clip, clip.transform.copyWith(scaleY: -clip.transform.scaleY)),
+                      icon: const Icon(Symbols.flip_rounded, size: 18),
+                      label: Text(l10n.editorFlipV),
+                    ),
+                    ActionChip(
+                      key: const ValueKey('toolsTransformReset'),
+                      label: Text(l10n.editorCropReset),
+                      onPressed: locked ? null : () => _setTransform(clip, ClipTransform.identity),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.xxs),
+                Text(l10n.editorCropPreset, style: theme.textTheme.labelMedium),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  children: [
+                    for (final preset in const [('none', null, 1.0), ('9:16', 9 / 16, 9 / 16), ('1:1', 1.0, 1.0), ('4:5', 4 / 5, 4 / 5), ('16:9', 16 / 9, 16 / 9)])
+                      ActionChip(
+                        key: ValueKey('toolsCrop-${preset.$1}'),
+                        label: Text(preset.$2 == null ? l10n.editorCropNone : preset.$1),
+                        onPressed: locked
+                            ? null
+                            : () {
+                                if (preset.$2 == null) {
+                                  _setTransform(clip, clip.transform.copyWith(crop: ClipCrop.none));
+                                } else {
+                                  final frameAspect = frame.width / math.max(1.0, frame.height);
+                                  _setTransform(clip, clip.transform.copyWith(crop: _cropForAspect(clip.transform.crop, frameAspect, preset.$3)));
+                                }
+                              },
+                      ),
+                  ],
                 ),
                 const SizedBox(height: AppSpacing.sm),
-                for (final keyframe in clip.keyframes)
-                  ListTile(
-                    title: Text('${keyframe.property} @ ${keyframe.timeMs} ms'),
-                    subtitle: Text('value: ${keyframe.value?.toStringAsFixed(3) ?? '-'}'),
-                    trailing: IconButton(
-                      icon: const Icon(Symbols.delete_rounded),
-                      onPressed: locked ? null : () => _controller.removeKeyframe(clip.id, keyframe.id),
-                    ),
+
+                // ---- Colour ---------------------------------------------------
+                if (isVisual) ...[
+                  _sectionTitle(theme, l10n.editorColor),
+                  _colorSlider(context, clip, l10n, 'exposure', l10n.editorColorExposure, (c) => c.exposure, (c, v) => c.copyWith(exposure: v), -1, 1, locked),
+                  _colorSlider(context, clip, l10n, 'contrast', l10n.editorColorContrast, (c) => c.contrast, (c, v) => c.copyWith(contrast: v), -1, 1, locked),
+                  _colorSlider(context, clip, l10n, 'saturation', l10n.editorColorSaturation, (c) => c.saturation, (c, v) => c.copyWith(saturation: v), -1, 1, locked),
+                  _colorSlider(context, clip, l10n, 'temperature', l10n.editorColorTemperature, (c) => c.temperature, (c, v) => c.copyWith(temperature: v), -1, 1, locked),
+                  _colorSlider(context, clip, l10n, 'tint', l10n.editorColorTint, (c) => c.tint, (c, v) => c.copyWith(tint: v), -1, 1, locked),
+                  _colorSlider(context, clip, l10n, 'sharpen', l10n.editorColorSharpen, (c) => c.sharpen, (c, v) => c.copyWith(sharpen: v), 0, 1, locked),
+                  _colorSlider(context, clip, l10n, 'vignette', l10n.editorColorVignette, (c) => c.vignette, (c, v) => c.copyWith(vignette: v), 0, 1, locked),
+                  Text(l10n.editorColorPresets, style: theme.textTheme.labelMedium),
+                  Wrap(
+                    spacing: AppSpacing.xs,
+                    runSpacing: AppSpacing.xxs,
+                    children: [
+                      for (final preset in _colorPresets)
+                        ActionChip(
+                          key: ValueKey('toolsColorPreset-${preset.$1}'),
+                          label: Text(_colorPresetLabel(l10n, preset.$1)),
+                          onPressed: locked ? null : () => _apply(() => _controller.setClipColor(clip.id, preset.$2)),
+                        ),
+                    ],
                   ),
+                  const SizedBox(height: AppSpacing.xxs),
+                  Text(l10n.editorColorPreviewNote, style: theme.textTheme.bodySmall?.copyWith(color: AppColors.textTertiary)),
+                  const SizedBox(height: AppSpacing.sm),
+                ],
+
+                // ---- Transition -----------------------------------------------
+                _sectionTitle(theme, l10n.editorTransition),
+                ..._transitionSection(context, clip, track, l10n, locked, theme, width),
+                const SizedBox(height: AppSpacing.sm),
+
+                // ---- Keyframes ------------------------------------------------
+                _sectionTitle(theme, l10n.editorKeyframes),
+                Text(l10n.editorKeyframeApplied, style: theme.textTheme.bodySmall),
+                const SizedBox(height: AppSpacing.xxs),
+                Wrap(
+                  spacing: AppSpacing.xs,
+                  runSpacing: AppSpacing.xxs,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    DropdownButton<String>(
+                      key: const ValueKey('toolsKeyframeProperty'),
+                      value: _keyframeProperty,
+                      items: [
+                        for (final p in [...KeyframeProperties.common, if (isVisual) ...KeyframeProperties.color, if (!isAudio) KeyframeProperties.volume])
+                          if (p != KeyframeProperties.volume || isAudio)
+                            DropdownMenuItem(value: p, child: Text(_keyframeLabel(l10n, p))),
+                      ],
+                      onChanged: locked ? null : (v) => setState(() => _keyframeProperty = v ?? KeyframeProperties.opacity),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('toolsKeyframeAdd'),
+                      onPressed: locked ? null : () => _addKeyframeAtPlayhead(clip),
+                      icon: const Icon(Symbols.add_rounded, size: 18),
+                      label: Text(l10n.editorKeyframeAdd),
+                    ),
+                  ],
+                ),
+                if (clip.keyframes.isEmpty)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
+                    child: Text(l10n.editorKeyframeNone, style: theme.textTheme.bodySmall),
+                  )
+                else
+                  for (final k in clip.keyframes)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${_keyframeLabel(l10n, k.property)} · ${formatEditorTime(k.timeMs)} · ${k.value.toStringAsFixed(2)}',
+                              style: theme.textTheme.labelMedium,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          IconButton(
+                            key: ValueKey('toolsKeyframeEarlier-${k.id}'),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: '−100 ms',
+                            onPressed: locked ? null : () => _apply(() => _controller.moveKeyframe(clip.id, k.id, k.timeMs - 100)),
+                            icon: const Icon(Symbols.chevron_left_rounded, size: 18),
+                          ),
+                          IconButton(
+                            key: ValueKey('toolsKeyframeLater-${k.id}'),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: '+100 ms',
+                            onPressed: locked ? null : () => _apply(() => _controller.moveKeyframe(clip.id, k.id, k.timeMs + 100)),
+                            icon: const Icon(Symbols.chevron_right_rounded, size: 18),
+                          ),
+                          TextButton(
+                            key: ValueKey('toolsKeyframeInterp-${k.id}'),
+                            onPressed: locked ? null : () => _cycleInterpolation(clip, k),
+                            child: Text(_interpLabel(l10n, k.interpolation)),
+                          ),
+                          IconButton(
+                            key: ValueKey('toolsKeyframeRemove-${k.id}'),
+                            visualDensity: VisualDensity.compact,
+                            tooltip: l10n.editorKeyframeRemove,
+                            onPressed: locked ? null : () => _apply(() => _controller.removeKeyframe(clip.id, k.id)),
+                            icon: const Icon(Symbols.delete_outline_rounded, size: 18),
+                          ),
+                        ],
+                      ),
+                    ),
+                const SizedBox(height: AppSpacing.sm),
               ],
             ),
           ),
@@ -421,49 +470,248 @@ class _ClipToolsSheetState extends State<ClipToolsSheet> {
     );
   }
 
-  TimelineClip? _nextClip(TimelineTrack track, TimelineClip clip) {
-    final index = track.clips.indexWhere((c) => c.id == clip.id);
-    if (index < 0 || index + 1 >= track.clips.length) return null;
-    return track.clips[index + 1];
-  }
+  Widget _sectionTitle(ThemeData theme, String text) => Padding(
+    padding: const EdgeInsets.only(top: AppSpacing.xs, bottom: AppSpacing.xxs),
+    child: Text(text, style: theme.textTheme.titleSmall),
+  );
 
-  TransitionInstance? _transitionFor(TimelineTrack track, TimelineClip from, TimelineClip to) {
-    return track.transitions.firstWhere(
-      (t) => t.fromClipId == from.id && t.toClipId == to.id,
-      orElse: () => TransitionInstance(id: '', fromClipId: from.id, toClipId: to.id, effectId: kTransitionEffects.first.id, durationMs: 500),
-    );
-  }
-
-  Widget _sectionTitle(ThemeData theme, String title) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppSpacing.xxs),
-      child: Text(title, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600)),
-    );
-  }
-
-  Widget _sliderRow(
-    String label,
-    double value,
-    double min,
-    double max,
-    ValueChanged<double> onChanged,
-    ValueChanged<double> onChangeEnd,
-    bool locked,
-  ) {
+  /// Slider with a local pending value; the command runs once on release.
+  Widget _slider(
+    BuildContext context, {
+    required String key,
+    required String label,
+    required double value,
+    required double min,
+    required double max,
+    required int divisions,
+    required bool enabled,
+    void Function(double value)? onDone,
+  }) {
     return Row(
       children: [
-        SizedBox(width: 84, child: Text(label, style: Theme.of(context).textTheme.bodySmall)),
         Expanded(
           child: Slider(
-            value: value.clamp(min, max).toDouble(),
+            key: ValueKey('$key-slider'),
+            value: value,
             min: min,
             max: max,
-            onChanged: locked ? null : onChanged,
-            onChangeEnd: locked ? null : onChangeEnd,
+            divisions: divisions,
+            label: label,
+            onChanged: !enabled ? null : (v) => setState(() => _pending[key] = v),
+            onChangeEnd: !enabled
+                ? null
+                : (v) {
+                    setState(() => _pending.remove(key));
+                    if (onDone != null) {
+                      onDone(v);
+                    } else if (key == 'toolsSpeedSlider') {
+                      _apply(() => _controller.setClipSpeed(widget.clipId, v));
+                    }
+                  },
           ),
         ),
-        SizedBox(width: 44, child: Text(value.toStringAsFixed(2), textAlign: TextAlign.end, style: Theme.of(context).textTheme.labelSmall)),
+        SizedBox(
+          width: 118,
+          child: Text(label, style: Theme.of(context).textTheme.labelSmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+        ),
       ],
     );
   }
+
+  Widget _colorSlider(
+    BuildContext context,
+    TimelineClip clip,
+    AppLocalizations l10n,
+    String field,
+    String label,
+    double Function(ColorAdjustments c) read,
+    ColorAdjustments Function(ColorAdjustments c, double v) write,
+    double min,
+    double max,
+    bool locked,
+  ) {
+    final base = clip.color ?? const ColorAdjustments();
+    final key = 'toolsColor-$field';
+    final actual = read(base);
+    return _slider(
+      context,
+      key: key,
+      label: '$label: ${_val(key, actual).toStringAsFixed(2)}',
+      value: _val(key, actual).clamp(min, max).toDouble(),
+      min: min,
+      max: max,
+      divisions: 40,
+      enabled: !locked,
+      onDone: (v) => _apply(() => _controller.setClipColor(clip.id, write(base, v))),
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Transitions
+  // ---------------------------------------------------------------------------
+
+  List<Widget> _transitionSection(
+    BuildContext context,
+    TimelineClip clip,
+    TimelineTrack track,
+    AppLocalizations l10n,
+    bool locked,
+    ThemeData theme,
+    double width,
+  ) {
+    TimelineClip? next;
+    for (final candidate in track.clips) {
+      if (candidate.id != clip.id && clipsAreAdjacent(clip, candidate)) {
+        next = candidate;
+        break;
+      }
+    }
+    if (next == null) {
+      return [Text(l10n.editorTransitionNeedsNeighbour, style: theme.textTheme.bodySmall)];
+    }
+    final to = next;
+    TransitionInstance? existing;
+    for (final t in track.transitions) {
+      if (t.fromClipId == clip.id && t.toClipId == to.id) existing = t;
+    }
+    final currentKind = existing == null ? null : transitionKindFromId(existing.transitionType);
+    final maxDur = math.max(minTransitionMs, math.min(maxTransitionMs, math.min(clip.timelineDurationMs, to.timelineDurationMs)));
+    final durKey = 'toolsTransitionMs';
+    final actualDur = (existing?.durationMs ?? 500).clamp(minTransitionMs, maxDur).toDouble();
+    final displayDur = _val(durKey, actualDur).clamp(minTransitionMs.toDouble(), maxDur.toDouble()).toDouble();
+
+    void choose(TransitionKind? kind) {
+      if (kind == null) {
+        _apply(() => _controller.removeTransition(trackId: track.id, fromClipId: clip.id, toClipId: to.id));
+      } else {
+        final ms = _pending[durKey]?.round() ?? existing?.durationMs ?? 500;
+        _apply(
+          () => _controller.setTransition(
+            trackId: track.id,
+            fromClipId: clip.id,
+            toClipId: to.id,
+            transitionId: transitionKindId(kind),
+            durationMs: ms,
+          ),
+        );
+      }
+    }
+
+    return [
+      Wrap(
+        spacing: AppSpacing.xs,
+        runSpacing: AppSpacing.xxs,
+        children: [
+          ChoiceChip(
+            key: const ValueKey('toolsTransition-none'),
+            label: Text(l10n.editorTransitionNone),
+            selected: existing == null,
+            onSelected: locked ? null : (_) => choose(null),
+          ),
+          for (final kind in TransitionKind.values)
+            ChoiceChip(
+              key: ValueKey('toolsTransition-${transitionKindId(kind)}'),
+              label: Text(_transitionLabel(l10n, kind)),
+              selected: currentKind == kind,
+              onSelected: locked ? null : (_) => choose(kind),
+            ),
+        ],
+      ),
+      if (existing != null)
+        _slider(
+          context,
+          key: durKey,
+          label: '${l10n.editorTransitionDuration}: ${formatEditorTime(displayDur.round())}',
+          value: displayDur,
+          min: minTransitionMs.toDouble(),
+          max: maxDur.toDouble(),
+          divisions: math.max(1, ((maxDur - minTransitionMs) / 100).round()),
+          enabled: !locked,
+          onDone: (v) => _apply(
+            () => _controller.setTransition(
+              trackId: track.id,
+              fromClipId: clip.id,
+              toClipId: to.id,
+              transitionId: existing!.transitionType,
+              durationMs: v.round(),
+            ),
+          ),
+        ),
+    ];
+  }
+
+  // ---------------------------------------------------------------------------
+  // Keyframes
+  // ---------------------------------------------------------------------------
+
+  void _addKeyframeAtPlayhead(TimelineClip clip) {
+    final local = (_controller.playheadMs - clip.timelineStartMs).clamp(0, math.max(0, clip.timelineDurationMs - 1)).toInt();
+    _apply(() => _controller.upsertKeyframe(clip.id, property: _keyframeProperty, timeMs: local));
+  }
+
+  void _cycleInterpolation(TimelineClip clip, Keyframe k) {
+    final next = switch (k.interpolation) {
+      KeyframeInterpolation.linear => KeyframeInterpolation.easeInOut,
+      KeyframeInterpolation.easeInOut => KeyframeInterpolation.step,
+      _ => KeyframeInterpolation.linear,
+    };
+    final updated = [for (final other in clip.keyframes) other.id == k.id ? other.copyWith(interpolation: next) : other];
+    _apply(() => _controller.setClipKeyframes(clip.id, updated));
+  }
+
+  String _interpLabel(AppLocalizations l10n, KeyframeInterpolation i) => switch (i) {
+    KeyframeInterpolation.linear => l10n.editorKeyframeLinear,
+    KeyframeInterpolation.step => l10n.editorKeyframeStep,
+    _ => l10n.editorKeyframeEaseInOut,
+  };
+
+  String _keyframeLabel(AppLocalizations l10n, String property) => switch (property) {
+    KeyframeProperties.opacity => l10n.editorOpacity,
+    KeyframeProperties.volume => l10n.editorVolume,
+    KeyframeProperties.positionX => l10n.editorPositionX,
+    KeyframeProperties.positionY => l10n.editorPositionY,
+    KeyframeProperties.scaleX => l10n.editorScale,
+    KeyframeProperties.scaleY => l10n.editorScale,
+    KeyframeProperties.rotation => l10n.editorRotation,
+    KeyframeProperties.exposure => l10n.editorColorExposure,
+    KeyframeProperties.contrast => l10n.editorColorContrast,
+    KeyframeProperties.saturation => l10n.editorColorSaturation,
+    KeyframeProperties.temperature => l10n.editorColorTemperature,
+    KeyframeProperties.tint => l10n.editorColorTint,
+    KeyframeProperties.highlights => l10n.editorKeyframeProperty,
+    KeyframeProperties.shadows => l10n.editorKeyframeProperty,
+    KeyframeProperties.vibrance => l10n.editorKeyframeProperty,
+    KeyframeProperties.fade => l10n.editorKeyframeProperty,
+    KeyframeProperties.vignette => l10n.editorColorVignette,
+    KeyframeProperties.sharpen => l10n.editorColorSharpen,
+    _ => property,
+  };
+
+  String _transitionLabel(AppLocalizations l10n, TransitionKind kind) => switch (kind) {
+    TransitionKind.crossDissolve => l10n.editorTransitionCrossDissolve,
+    TransitionKind.fadeToBlack => l10n.editorTransitionFadeToBlack,
+    TransitionKind.slide => l10n.editorTransitionSlide,
+    TransitionKind.wipe => l10n.editorTransitionWipe,
+    TransitionKind.zoom => l10n.editorTransitionZoom,
+  };
+
+  static const List<(String, ColorAdjustments?)> _colorPresets = [
+    ('none', null),
+    ('warm', ColorAdjustments(temperature: 0.35, saturation: 0.1, contrast: 0.08)),
+    ('cool', ColorAdjustments(temperature: -0.35, saturation: 0.05)),
+    ('vivid', ColorAdjustments(saturation: 0.45, contrast: 0.2, exposure: 0.05)),
+    ('mono', ColorAdjustments(saturation: -1, contrast: 0.15)),
+    ('cinematic', ColorAdjustments(contrast: 0.2, saturation: -0.15, temperature: -0.1, vignette: 0.35)),
+    ('faded', ColorAdjustments(fade: 0.3, contrast: -0.15, saturation: -0.1, exposure: 0.05)),
+  ];
+
+  String _colorPresetLabel(AppLocalizations l10n, String id) => switch (id) {
+    'warm' => l10n.editorColorPresetWarm,
+    'cool' => l10n.editorColorPresetCool,
+    'vivid' => l10n.editorColorPresetVivid,
+    'mono' => l10n.editorColorPresetMono,
+    'cinematic' => l10n.editorColorPresetCinematic,
+    'faded' => l10n.editorColorPresetFaded,
+    _ => l10n.editorColorPresetNone,
+  };
 }
