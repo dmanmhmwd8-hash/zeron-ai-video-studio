@@ -38,9 +38,6 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
-      - name: Test
-        run: flutter test
-
       - name: Bundle FFmpeg (offline export)
         shell: pwsh
         run: |
@@ -52,6 +49,11 @@ jobs:
         run: |
           powershell -ExecutionPolicy Bypass -File windows/runner/whisper/fetch_whisper.ps1
           Get-Item windows/runner/whisper/whisper-cli.exe | Select-Object Name, Length
+
+      - name: Test
+        env:
+          FFMPEG_DIR: ${{ github.workspace }}/windows/runner/ffmpeg
+        run: flutter test
 
       - name: Build Windows release
         run: flutter build windows --release
@@ -83,6 +85,6 @@ jobs:
       - name: Upload installer
         uses: actions/upload-artifact@v4
         with:
-          name: zeron-windows-installer
+          name: zeron-windows-portable
           path: build/installer/*.exe
           if-no-files-found: error

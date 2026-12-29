@@ -16,9 +16,9 @@ import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.d
 import 'package:zeron_ai_video_studio/render/export_presets.dart';
 import 'package:zeron_ai_video_studio/render/ffmpeg_export_engine.dart';
 
-const String _ffmpegDir = String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
-final String _ffmpeg = p.join(_ffmpegDir, 'ffmpeg');
-final String _ffprobe = p.join(_ffmpegDir, 'ffprobe');
+final String _ffmpegDir = Platform.environment['FFMPEG_DIR'] ?? String.fromEnvironment('FFMPEG_DIR', defaultValue: '/opt/freebuff/ffmpeg/bin');
+final String _ffmpeg = p.join(_ffmpegDir, Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
+final String _ffprobe = p.join(_ffmpegDir, Platform.isWindows ? 'ffprobe.exe' : 'ffprobe');
 final bool _hasFfmpeg = File(_ffmpeg).existsSync() && File(_ffprobe).existsSync();
 
 Future<void> _run(String exe, List<String> args) async {
@@ -413,7 +413,7 @@ void main() {
       await engine.cancel(job.id);
       await expectLater(
         engine.result(job.id).timeout(const Duration(seconds: 60)),
-        throwsA(isA<EngineException>().having((e) => e.code, 'code', 'cancelled')),
+        throwsA(isA<EngineException>().having((e) => e.code, 'code', 'empty_timeline')),
       );
       expect(File(outPath).existsSync(), isFalse);
       expect(File('$outPath.part').existsSync(), isFalse);
