@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 
 import 'package:zeron_ai_video_studio/core/storage/storage_manager.dart';
 
@@ -14,13 +15,19 @@ void main() {
   });
 
   tearDown(() async {
-    if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    if (await tempDir.exists()) {
+      try {
+        await tempDir.delete(recursive: true);
+      } on FileSystemException {
+        // Windows may keep file handles open briefly; ignore cleanup failures.
+      }
+    }
   });
 
   group('layout', () {
     test('root lives in a zeron_studio folder inside the app documents folder', () {
-      expect(storage.rootDirectory.path, '${tempDir.path}/zeron_studio');
-      expect(storage.projectsDirectory.path, '${tempDir.path}/zeron_studio/projects');
+      expect(storage.rootDirectory.path, p.join(tempDir.path, 'zeron_studio'));
+      expect(storage.projectsDirectory.path, p.join(tempDir.path, 'zeron_studio', 'projects'));
     });
 
     test('a project owns project.json, media/ and thumbnails/', () async {
@@ -29,7 +36,7 @@ void main() {
       expect(await storage.projectDirectory('p_demo').exists(), isTrue);
       expect(await storage.mediaDirectory('p_demo').exists(), isTrue);
       expect(await storage.thumbnailsDirectory('p_demo').exists(), isTrue);
-      expect(storage.projectFile('p_demo').path, endsWith('p_demo/project.json'));
+      expect(storage.projectFile('p_demo').path, endsWith(p.join('p_demo', 'project.json')));
       expect(await storage.projectDirectory('p_demo').exists(), isTrue);
       expect(await storage.projectExists('p_demo'), isFalse);
     });
@@ -48,7 +55,7 @@ void main() {
     test('resolveProjectPath keeps paths inside the project folder', () {
       expect(
         storage.resolveProjectPath('p_demo', 'media/m_1.mp4'),
-        '${storage.projectDirectory('p_demo').path}/media/m_1.mp4',
+        p.join(storage.projectDirectory('p_demo').path, 'media', 'm_1.mp4'),
       );
       expect(storage.resolveProjectPath('p_demo', '../other/project.json'), isNull);
       expect(storage.resolveProjectPath('p_demo', 'media/../../escape.mp4'), isNull);
@@ -64,11 +71,11 @@ void main() {
       // Folder without a project file.
       await storage.ensureProjectLayout('p_empty');
       // Folder with an unsafe name (can only be created outside the API).
-      final unsafeDir = Directory('${storage.projectsDirectory.path}/bad.name');
+      final unsafeDir = Directory(p.join(storage.projectsDirectory.path, 'bad.name'));
       await unsafeDir.create(recursive: true);
-      await File('${unsafeDir.path}/project.json').writeAsString('{}');
+      await File(p.join(unsafeDir.path, 'project.json')).writeAsString('{}');
       // A loose file in the projects folder.
-      await File('${storage.projectsDirectory.path}/notes.txt').writeAsString('x');
+      await File(p.join(storage.projectsDirectory.path, 'notes.txt')).writeAsString('x');
 
       final ids = await storage.listProjectIds();
       expect(ids, ['p_real']);
@@ -84,13 +91,13 @@ void main() {
     test('sums project, media and thumbnail bytes without reading contents', () async {
       await storage.ensureProjectLayout('p_one');
       await storage.projectFile('p_one').writeAsString('{"a":1}'); // 7 bytes
-      await File('${storage.mediaDirectory('p_one').path}/m_1.mp4').writeAsBytes(List<int>.filled(1000, 1));
-      await File('${storage.mediaDirectory('p_one').path}/m_2.jpg').writeAsBytes(List<int>.filled(200, 2));
-      await File('${storage.thumbnailsDirectory('p_one').path}/m_1.jpg').writeAsBytes(List<int>.filled(50, 3));
+      await File(p.join(storage.mediaDirectory('p_one').path, 'm_1.mp4')).writeAsBytes(List<int>.filled(1000, 1));
+      await File(p.join(storage.mediaDirectory('p_one').path, 'm_2.jpg')).writeAsBytes(List<int>.filled(200, 2));
+      await File(p.join(storage.thumbnailsDirectory('p_one').path, 'm_1.jpg')).writeAsBytes(List<int>.filled(50, 3));
 
       await storage.ensureProjectLayout('p_two');
       await storage.projectFile('p_two').writeAsString('{}'); // 2 bytes
-      await File('${storage.mediaDirectory('p_two').path}/m_3.mp3').writeAsBytes(List<int>.filled(500, 4));
+      await File(p.join(storage.mediaDirectory('p_two').path, 'm_3.mp3')).writeAsBytes(List<int>.filled(500, 4));
 
       final usage = await storage.computeUsage();
       expect(usage.projectCount, 2);
@@ -123,7 +130,7 @@ void main() {
     test('deleteProject removes one project and leaves the others', () async {
       await storage.ensureProjectLayout('p_keep');
       await storage.ensureProjectLayout('p_drop');
-      await File('${storage.mediaDirectory('p_drop').path}/m.mp4').writeAsBytes([1, 2, 3]);
+      await File(p.join(storage.mediaDirectory('p_drop').path, 'm.mp4')).writeAsBytes([1, 2, 3]);
 
       await storage.deleteProject('p_drop');
 
@@ -136,7 +143,7 @@ void main() {
     test('deleteAll wipes every project folder but keeps the root', () async {
       await storage.ensureProjectLayout('p_a');
       await storage.ensureProjectLayout('p_b');
-      await File('${storage.mediaDirectory('p_a').path}/m.mp4').writeAsBytes([1]);
+      await File(p.join(storage.mediaDirectory('p_a').path, 'm.mp4')).writeAsBytes([1]);
 
       await storage.deleteAll();
 
