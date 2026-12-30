@@ -53,9 +53,29 @@ jobs:
           powershell -ExecutionPolicy Bypass -File windows/runner/whisper/fetch_whisper.ps1
           Get-Item windows/runner/whisper/whisper-cli.exe | Select-Object Name, Length
 
+      - name: Bundle Llama engine (offline GGUF inference)
+        shell: pwsh
+        run: |
+          powershell -ExecutionPolicy Bypass -File windows/runner/llama/fetch_llama.ps1
+          Get-Item windows/runner/llama/llama-cli.exe | Select-Object Name, Length
+
+      - name: Download GGUF model for inference test
+        shell: pwsh
+        run: |
+          $modelDir = Join-Path $env:RUNNER_TEMP 'zeron-models'
+          New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+          $modelPath = Join-Path $modelDir 'qwen2.5-0.5b-instruct-q4_k_m.gguf'
+          if (-not (Test-Path $modelPath)) {
+            Invoke-WebRequest -Uri 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf' -OutFile $modelPath
+          }
+          Write-Host "Model size: $((Get-Item $modelPath).Length) bytes"
+          echo "ZERON_LLAMA_MODEL=$modelPath" >> $env:GITHUB_ENV
+
       - name: Test
         env:
           FFMPEG_DIR: ${{ github.workspace }}/windows/runner/ffmpeg
+          ZERON_LLAMA_BINARY: ${{ github.workspace }}/windows/runner/llama/llama-cli.exe
+          ZERON_LLAMA_MODEL: ${{ runner.temp }}/zeron-models/qwen2.5-0.5b-instruct-q4_k_m.gguf
         run: flutter test
 
       - name: Build Windows release
@@ -70,6 +90,7 @@ jobs:
             if (-not (Test-Path (Join-Path $dir $tool))) { throw "$tool is missing from $dir" }
           }
           if (-not (Test-Path (Join-Path $dir "whisper/whisper-cli.exe"))) { throw "whisper/whisper-cli.exe is missing from $dir" }
+          if (-not (Test-Path (Join-Path $dir "llama/llama-cli.exe"))) { throw "llama/llama-cli.exe is missing from $dir" }
           Get-ChildItem $dir | Select-Object Name, Length
 
       - name: Build installer (Inno Setup)

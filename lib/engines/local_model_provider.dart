@@ -1,5 +1,8 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+
+import 'package:path/path.dart' as p;
 
 /// Device the model runs on.
 enum ModelDevice { gpu, cpu }
@@ -62,18 +65,59 @@ class ModelRuntime {
   }
 }
 
-/// A downloadable Qwen3.5 4B GGUF provider. The model file is never downloaded
-/// unless the owner asks. Inference is not wired in this build: when the file
-/// is present, [infer] reports that the native runtime is missing instead of
-/// guessing.
+/// Resolves the Llama binary path.
+///
+/// For the binary: `envBinary`, then `<exe dir>/llama/llama-cli(.exe)`,
+/// then `<exe dir>/llama-cli(.exe)`; the first existing file wins.
+/// When nothing exists, the default target path is returned so the UI can
+/// show where the file must go.
+String resolveLlamaBinaryPath({
+  required String executablePath,
+  bool windows = false,
+  bool Function(String path)? exists,
+  String? envBinary,
+}) {
+  final has = exists ?? (String path) => File(path).existsSync();
+  final exeDir = executablePath.isEmpty ? '' : p.dirname(executablePath);
+  final exe = windows ? 'llama-cli.exe' : 'llama-cli';
+  final bundledDir = exeDir.isEmpty ? '' : p.join(exeDir, 'llama');
+
+  if (envBinary != null && envBinary.trim().isNotEmpty) {
+    return envBinary.trim();
+  }
+  final candidates = [
+    if (bundledDir.isNotEmpty) p.join(bundledDir, exe),
+    if (exeDir.isNotEmpty) p.join(exeDir, exe),
+  ];
+  for (final candidate in candidates) {
+    if (has(candidate)) {
+      return candidate;
+    }
+  }
+  return candidates.isNotEmpty ? candidates.first : exe;
+}
+
+/// A downloadable Qwen3.5 4B GGUF provider. Runs inference through the
+/// bundled llama.cpp runner (llama-cli.exe). The model file is never downloaded
+/// unless the owner asks. When the runner or model is missing, [infer] throws
+/// an honest error and the caller falls back to the rule-based director.
 class QwenModelProvider implements LocalModelProvider {
   QwenModelProvider({
     this.modelName = 'Qwen3.5 4B (GGUF)',
     this.modelSizeBytes = 3 * 1024 * 1024 * 1024,
     this.downloadUrl = '',
     String? modelFilePath,
-  }) : modelFilePath = modelFilePath ??
-            '${Directory.systemTemp.path}${Platform.pathSeparator}qwen3.5-4b.gguf';
+    String? runnerPath,
+    bool windows = false,
+    String? executablePath,
+  })  : modelFilePath = modelFilePath ??
+            '${Directory.systemTemp.path}${Platform.pathSeparator}qwen3.5-4b.gguf',
+        runnerPath = runnerPath ??
+            resolveLlamaBinaryPath(
+              executablePath: executablePath ?? '',
+              windows: windows,
+              envBinary: Platform.environment['ZERON_LLAMA_BINARY'],
+            );
 
   @override
   final String modelName;
@@ -83,6 +127,7 @@ class QwenModelProvider implements LocalModelProvider {
 
   final String downloadUrl;
   final String modelFilePath;
+  final String runnerPath;
 
   bool _loaded = false;
   bool _cancelled = false;
@@ -109,10 +154,62 @@ class QwenModelProvider implements LocalModelProvider {
     if (!_loaded) {
       throw const LocalModelException('model_unavailable', 'No local model loaded.');
     }
-    throw const LocalModelException(
-      'inference_unavailable',
-      'The model file is present but the native GGUF runtime is not bundled in this build, so inference cannot run.',
-    );
+    // Check runner exists.
+    if (runnerPath.isEmpty || !File(runnerPath).existsSync()) {
+      throw const LocalModelException(
+        'runner_missing',
+        'The llama.cpp runner (llama-cli.exe) is not installed. Run fetch_llama.ps1 or set ZERON_LLAMA_BINARY.',
+      );
+    }
+    // Check model exists.
+    if (!File(modelFilePath).existsSync()) {
+      throw const LocalModelException(
+        'model_missing',
+        'The GGUF model file is not present on disk.',
+      );
+    }
+    final args = <String>[
+      '-m', modelFilePath,
+      '-p', prompt,
+      '-n', '$maxTokens',
+      '--json',
+      '-no-cnv',
+    ];
+    final ProcessResult result;
+    try {
+      result = await Process.run(
+        runnerPath,
+        args,
+        stdoutEncoding: utf8,
+        stderrEncoding: utf8,
+      ).timeout(const Duration(seconds: 120));
+    } on TimeoutException {
+      throw const LocalModelException(
+        'timeout',
+        'Inference timed out after 120 seconds.',
+      );
+    } on ProcessException catch (e) {
+      throw LocalModelException(
+        'runner_crash',
+        'Could not start the llama.cpp runner: $e',
+      );
+    }
+    if (result.exitCode != 0) {
+      final tail = (result.stderr ?? '').toString().trim();
+      throw LocalModelException(
+        'runner_crash',
+        'llama-cli exited with code ${result.exitCode}.${tail.isEmpty ? '' : ' $tail'}',
+      );
+    }
+    final stdout = (result.stdout ?? '').toString().trim();
+    if (stdout.isEmpty) {
+      throw const LocalModelException(
+        'empty_output',
+        'The runner produced no output.',
+      );
+    }
+    // Try to extract JSON from the output.
+    return stdout;
   }
 
   @override
