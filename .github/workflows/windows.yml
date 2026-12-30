@@ -35,6 +35,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate localizations
+        run: flutter gen-l10n
+
       - name: Analyze
         run: flutter analyze
 
@@ -62,8 +65,9 @@ jobs:
         shell: pwsh
         run: |
           $dir = "build/windows/x64/runner/Release"
+          # Both binaries must ship in the portable artifact.
           foreach ($tool in @("ffmpeg.exe", "ffprobe.exe", "zeron_ai_video_studio.exe")) {
-             if (-not (Test-Path (Join-Path $dir $tool))) { throw "$tool is missing from $dir" }
+            if (-not (Test-Path (Join-Path $dir $tool))) { throw "$tool is missing from $dir" }
           }
           if (-not (Test-Path (Join-Path $dir "whisper/whisper-cli.exe"))) { throw "whisper/whisper-cli.exe is missing from $dir" }
           Get-ChildItem $dir | Select-Object Name, Length
@@ -74,6 +78,24 @@ jobs:
           choco install innosetup --no-progress -y
           & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "windows\installer\zeron_setup.iss"
           Get-ChildItem build/installer | Select-Object Name, Length
+
+      - name: Check installer contains FFmpeg and FFprobe
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem "build/installer/*.exe" | Select-Object -First 1
+          if (-not $installer) { throw "installer exe not found" }
+          $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $sevenZip) {
+            choco install 7zip --no-progress -y | Out-Null
+            $sevenZip = Get-Command 7z
+          }
+          $listing = & $sevenZip.Source l $installer.FullName 2>&1
+          foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
+            if (-not ($listing -match [regex]::Escape($tool))) {
+              throw "$tool is missing from installer $($installer.Name)"
+            }
+          }
+          Write-Host "Installer $($installer.Name) contains ffmpeg.exe and ffprobe.exe"
 
       - name: Upload portable app
         uses: actions/upload-artifact@v4
