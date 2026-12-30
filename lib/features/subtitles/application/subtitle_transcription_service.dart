@@ -16,7 +16,7 @@ import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_eng
 /// or when the cue reaches [maxWords] words, [maxChars] characters or
 /// [maxDurationMs] milliseconds, or after sentence-ending punctuation. Cue
 /// text joins the words with single spaces; word timings stay on each cue.
-Lict<SubtitleCue> groupWordsIntoCues(
+List<SubtitleCue> groupWordsIntoCues(
   List<SpeechWord> words, {
   required String Function() newId,
   int maxWords = 8,
