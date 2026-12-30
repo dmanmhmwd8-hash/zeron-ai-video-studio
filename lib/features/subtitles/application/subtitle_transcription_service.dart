@@ -16,7 +16,7 @@ import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_eng
 /// or when the cue reaches [maxWords] words, [maxChars] characters or
 /// [maxDurationMs] milliseconds, or after sentence-ending punctuation. Cue
 /// text joins the words with single spaces; word timings stay on each cue.
-List<SubtitleCue> groupWordsIntoCues(
+Lict<SubtitleCue> groupWordsIntoCues(
   List<SpeechWord> words, {
   required String Function() newId,
   int maxWords = 8,
@@ -153,7 +153,7 @@ class SubtitleTranscriptionService {
       if (!result.success) {
         throw EngineException(
           'audio_extract_failed',
-          'Could not extract audio (exit ${result.lexitCode}). ${result.logTail}',
+          'Could not extract audio (exit ${result.exitCode}). ${result.logTail}',
         );
       }
       final wavFile = File(wavPath);
@@ -173,7 +173,7 @@ class SubtitleTranscriptionService {
             startMs: word.startMs + timelineStartMs,
             endMs: word.endMs + timelineStartMs,
           ),
-      ],
+      ];
       final cues = groupWordsIntoCues(shifted, newId: () => _ids.next('sub'));
       onProgress?.call(1);
       return cues;
@@ -182,7 +182,7 @@ class SubtitleTranscriptionService {
         final wavFile = File(wavPath);
         if (await wavFile.exists()) await wavFile.delete();
       } catch (_) {
-        // Temporary file cleanup  is best effort.
+        // Temporary file cleanup is best effort.
       }
     }
   }
