@@ -82,17 +82,25 @@ jobs:
           where.exe espeak-ng.exe
           espeak-ng --version
 
-      - name: Download Whisper model for speech test
+      - name: Download Whisper models for speech test
         shell: pwsh
         run: |
           $modelDir = Join-Path $env:RUNNER_TEMP 'zeron-whisper-models'
           New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
-          $modelPath = Join-Path $modelDir 'ggml-tiny.bin'
-          if (-not (Test-Path $modelPath)) {
-            Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin' -OutFile $modelPath
+          # Tiny (English-oriented) for comparison.
+          $tinyPath = Join-Path $modelDir 'ggml-tiny.bin'
+          if (-not (Test-Path $tinyPath)) {
+            Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin' -OutFile $tinyPath
           }
-          Write-Host "Whisper model size: $((Get-Item $modelPath).Length) bytes"
-          echo "ZERON_WHISPER_MODEL=$modelPath" >> $env:GITHUB_ENV
+          Write-Host "Tiny model size: $((Get-Item $tinyPath).Length) bytes"
+          # large-v3-turbo (approved Arabic model).
+          $largePath = Join-Path $modelDir 'ggml-large-v3-turbo-q5_0.bin'
+          if (-not (Test-Path $largePath)) {
+            Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin' -OutFile $largePath
+          }
+          Write-Host "Large-v3-turbo model size: $((Get-Item $largePath).Length) bytes"
+          echo "ZERON_WHISPER_MODEL=$largePath" >> $env:GITHUB_ENV
+          echo "ZERON_WHISPER_MODEL_TINY=$tinyPath" >> $env:GITHUB_ENV
 
       - name: Test
         env:
@@ -100,7 +108,9 @@ jobs:
           ZERON_LLAMA_BINARY: ${{ github.workspace }}/windows/runner/llama/llama-cli.exe
           ZERON_LLAMA_MODEL: ${{ runner.temp }}/zeron-models/qwen2.5-0.5b-instruct-q4_k_m.gguf
           WHISPER_BIN: ${{ github.workspace }}/windows/runner/whisper/whisper-cli.exe
-          WHISPER_MODEL: ${{ runner.temp }}/zeron-whisper-models/ggml-tiny.bin
+          WHISPER_MODEL: ${{ runner.temp }}/zeron-whisper-models/ggml-large-v3-turbo-q5_0.bin
+          WHISPER_MODEL_TINY: ${{ runner.temp }}/zeron-whisper-models/ggml-tiny.bin
+          FFMPEG_BIN: ${{ github.workspace }}/windows/runner/ffmpeg/ffmpeg.exe
         run: flutter test
 
       - name: Build Windows release
