@@ -962,5 +962,6 @@
   "editDucking": "Ducking",
   "editNormalize": "Loudness",
   "editEffects": "Effects",
-  "editVoiceover": "Voiceover"
+  "editVoiceover": "Voiceover",
+  "subtitleSpeechLimits": "Whisper limits: needs a ggml model file (tiny ~75 MB, base ~142 MB, large-v3-turbo ~1.6 GB). Transcription takes a few seconds per minute of audio on CPU. Without the model file, speech-to-text is unavailable."
 }
