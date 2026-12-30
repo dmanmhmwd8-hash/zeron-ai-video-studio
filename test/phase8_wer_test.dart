@@ -126,8 +126,13 @@ void main() {
       expect(voices.exitCode, 0, reason: 'espeak-ng --voices=ar failed: ${voices.stderr}');
       expect(voices.stdout.toString().trim(), isNotEmpty, reason: 'espeak-ng Arabic voice is not installed');
       final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
+      // Write the reference text to a UFT-8 file and pass it via -f.
+      // Passing Arabic directly on the Windows command line mangles the
+      // UTF-8 bytes through the console code page and espeak-ng emits silence.
+      final textFile = p.join(tempDir.path, 'arabic_text.txt');
+      await File(textFile).writeAsString(knownText, encoding: utf8);
       // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
-      final espeakArgs = ['-v', 'ar', '-w', espeakWav, knownText];
+      final espeakArgs = ['-v', 'ar', '-w', espeakWav, '-f', textFile];
       // ignore: avoid_print
       print('ESPEAK_COMMAND: $_espeak ${espeakArgs.join(' ')}');
       final gen = await Process.run(_espeak, espeakArgs);
@@ -145,6 +150,16 @@ void main() {
       ]);
       // ignore: avoid_print
       print('ESPEAK_VOLUME: exit=${vol.exitCode}\n${vol.stderr}');
+      // Fail loudly instead of reporting a meaningless WER on silence.
+      final maxVolMatch = RegExp(r'max_volume:\s*(-?[\d.]+)\s*dB').firstMatch(vol.stderr.toString());
+      if (maxVolMatch != null) {
+        final maxVol = double.tryParse(maxVolMatch.group(1)!);
+        // ignore: avoid_print
+        print('ESPEAK_MAX_VOLUME: $maxVol dB');
+        expect(maxVol, isNotNull);
+        expect(maxVol!, greaterThan(-60.0),
+            reason: 'espeak clip is silence (max volume $maxVol dB)');
+      }
       // Duration from ffmpeg stderr (Duration: HH:MM:SS.xx).
       final durMatch = RegExp(r'Duration: (\d{2}):(\d{2}):(\d{2}\.\d{2})').firstMatch(vol.stderr.toString());
       if (durMatch != null) {
