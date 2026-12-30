@@ -57,6 +57,7 @@ extension L10nLabels on AppLocalizations {
     ImportFailureReason.sourceMissing => mediaImportReasonSourceMissing,
     ImportFailureReason.readFailed => mediaImportReasonReadFailed,
     ImportFailureReason.storageError => mediaImportReasonStorageError,
+    ImportFailureReason.toolMissing => mediaImportReasonToolMissing,
   };
 
   String permissionStatusLabel(MediaAccessStatus status) => switch (status) {
