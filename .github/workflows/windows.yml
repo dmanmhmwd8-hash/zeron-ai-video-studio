@@ -75,6 +75,11 @@ jobs:
         shell: pwsh
         run: |
           choco install espeak-ng --no-progress -y
+          $espeakDir = 'C:\Program Files\eSpeak NG'
+          if (Test-Path $espeakDir) { $espeakDir | Out-File -Append -Encoding utf8 $env:GITHUB_PATH }
+          # Refresh PATH for the current shell so espeak-ng.exe resolves.
+          $env:Path = [System.Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [System.Environment]::GetEnvironmentVariable('Path', 'User')
+          where.exe espeak-ng.exe
           espeak-ng --version
 
       - name: Download Whisper model for speech test
