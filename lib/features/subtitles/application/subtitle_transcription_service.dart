@@ -127,6 +127,9 @@ class SubtitleTranscriptionService {
   }) async {
     final current = await speech.status();
     if (!current.ready) {
+      if (current.state == SpeechEngineState.missingModel) {
+        throw EngineException('stt_missing_model', current.message ?? 'The Whisper model is not installed.');
+      }
       throw EngineException('stt_unavailable', current.message ?? 'The local speech engine is not installed.');
     }
     if (!File(filePath).existsSync()) {
@@ -150,7 +153,7 @@ class SubtitleTranscriptionService {
       if (!result.success) {
         throw EngineException(
           'audio_extract_failed',
-          'Could not extract audio (exit ${result.exitCode}). ${result.logTail}',
+          'Could not extract audio (exit ${result.lexitCode}). ${result.logTail}',
         );
       }
       final wavFile = File(wavPath);
@@ -170,7 +173,7 @@ class SubtitleTranscriptionService {
             startMs: word.startMs + timelineStartMs,
             endMs: word.endMs + timelineStartMs,
           ),
-      ];
+      ],
       final cues = groupWordsIntoCues(shifted, newId: () => _ids.next('sub'));
       onProgress?.call(1);
       return cues;
@@ -179,7 +182,7 @@ class SubtitleTranscriptionService {
         final wavFile = File(wavPath);
         if (await wavFile.exists()) await wavFile.delete();
       } catch (_) {
-        // Temporary file cleanup is best effort.
+        // Temporary file cleanup  is best effort.
       }
     }
   }
