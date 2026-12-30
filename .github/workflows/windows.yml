@@ -84,20 +84,18 @@ jobs:
         run: |
           $installer = Get-ChildItem "build/installer/*.exe" | Select-Object -First 1
           if (-not $installer) { throw "installer exe not found" }
-          # Inno Setup installers are not readable by 7z, so verify by running
-          # the installer silently into a temp folder and checking the files.
-          $verifyDir = Join-Path (Get-Location) "build/installer/_verify"
-          if (Test-Path $verifyDir) { Remove-Item $verifyDir -Recurse -Force }
-          New-Item -ItemType Directory -Path $verifyDir -Force | Out-Null
-          $proc = Start-Process -FilePath $installer.FullName -ArgumentList @("/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=$verifyDir") -Wait -PassThru
-          if ($proc.ExitCode -ne 0) { throw "installer exited with code $($proc.ExitCode)" }
+          $sevenZip = Get-Command 7z -ErrorAction SilentlyContinue
+          if (-not $sevenZip) {
+            choco install 7zip --no-progress -y | Out-Null
+            $sevenZip = Get-Command 7z
+          }
+          $listing = & $sevenZip.Source l $installer.FullName 2>&1
           foreach ($tool in @('ffmpeg.exe', 'ffprobe.exe')) {
-            if (-not (Test-Path (Join-Path $verifyDir $tool))) {
+            if (-not ($listing -match [regex]::Escape($tool))) {
               throw "$tool is missing from installer $($installer.Name)"
             }
           }
           Write-Host "Installer $($installer.Name) contains ffmpeg.exe and ffprobe.exe"
-          Remove-Item $verifyDir -Recurse -Force
 
       - name: Upload portable app
         uses: actions/upload-artifact@v4

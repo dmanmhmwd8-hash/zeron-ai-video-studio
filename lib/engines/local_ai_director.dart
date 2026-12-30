@@ -7,6 +7,9 @@ import 'package:zeron_ai_video_studio/engines/rule_based_director.dart';
 import 'package:zeron_ai_video_studio/engines/timecode_validator.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 
+/// Wraps a [LocalModelProvider] and falls back to [RuleBasedDirector] when the
+/// model is unavailable, slow, or runs out of memory. Records the mode that
+/// produced each plan in [lastMode].
 class LocalAiDirector implements AiDirector {
   LocalAiDirector({
     required this.provider,
@@ -93,9 +96,11 @@ class LocalAiDirector implements AiDirector {
   DirectorPlan? _parsePlan(String raw, Project project, DirectorBrief brief) {
     final text = raw.trim();
     if (text.isEmpty) return null;
+    // Strip markdown fences if present.
     var body = text;
     final fence = RegExp(r'```(?:json)?\s*([\s\S]*?)```', caseSensitive: false).firstMatch(body);
     if (fence != null) body = fence.group(1)!.trim();
+    // Try to find a JSON object/array.
     final firstBrace = body.indexOf('{');
     final firstBracket = body.indexOf('[');
     int start = -1;
@@ -105,6 +110,7 @@ class LocalAiDirector implements AiDirector {
       start = firstBracket;
     }
     if (start < 0) return null;
+    // Find matching end.
     final lastBrace = body.lastIndexOf('}');
     final lastBracket = body.lastIndexOf(']');
     int end = -1;
@@ -201,6 +207,7 @@ class LocalAiDirector implements AiDirector {
     }
 
     if (steps.isEmpty && rawSteps.isNotEmpty) {
+      // Parsed but produced no usable steps: treat as unparseable → fallback.
       return null;
     }
 
