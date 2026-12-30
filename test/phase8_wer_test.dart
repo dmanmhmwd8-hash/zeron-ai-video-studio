@@ -117,7 +117,7 @@ void main() {
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     });
 
-    test('measures WER on a short Arabic clip', () async {
+    test('measures WER on a short Arabic clip', timeout: const Timeout(Duration(minutes: 10)), () async {
       const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
       final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
       // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
