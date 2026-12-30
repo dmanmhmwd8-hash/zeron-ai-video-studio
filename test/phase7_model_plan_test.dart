@@ -59,6 +59,7 @@ void main() {
       final after = await director.applyPlan(project, plan);
       final clips = after.tracks.expand((t) => t.clips).toList();
       expect(clips.length, 2);
+      // original unchanged
       expect(project.tracks.first.clips, isEmpty);
     });
 
