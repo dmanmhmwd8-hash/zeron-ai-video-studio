@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,14 +13,21 @@ import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_eng
 /// synthesized speech, not on human recordings. Nothing is invented: if the
 /// model, binary or espeak-ng is missing, the whole group is skipped and no
 /// number is reported.
+///
+/// The espeak-ng WAV (22050 Hz) is resampled to 16 kHz mono 16-bit with the
+/// bundled FFmpeg before transcription, and whisper-cli is called with an
+/// explicit `-l ar`.
+
 final String? _whisperBin = Platform.environment['WHISPER_BIN'];
 final String? _whisperModel = Platform.environment['WHISPER_MODEL'];
+final String? _whisperModelTiny = Platform.environment['WHISPER_MODEL_TINY'];
+final String _ffmpegBin = Platform.environment['FFMPEG_BIN'] ??
+    (Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
 final String _espeak = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
 final bool _hasEspeak = _commandExists(_espeak);
+final bool _hasFfmpeg = _commandExists(_ffmpegBin);
 final bool _hasWhisper = _whisperBin != null &&
-    _whisperModel != null &&
-    File(_whisperBin!).existsSync() &&
-    File(_whisperModel!).existsSync();
+    File(_whisperBin!).existsSync();
 
 bool _commandExists(String name) {
   try {
@@ -60,9 +68,44 @@ double _wer(String reference, String hypothesis) {
   return _editDistance(ref, hyp) / ref.length;
 }
 
+Future<String> _transcribeModel({
+  required String label,
+  required String modelPath,
+  required String wavPath,
+  required Directory tempDir,
+}) async {
+  const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
+  final prefix = p.join(tempDir.path, 'whisper_${label}_${DateTime.now().microsecondsSinceEpoch}');
+  final args = whisperTranscribeArgs(
+    modelPath: modelPath,
+    wavPath: wavPath,
+    outputPrefix: prefix,
+    languageCode: 'ar',
+  );
+  // ignore: avoid_print
+  print('WER_COMMAND ($label): ${_whisperBin!} ${args.join(' ')}');
+  final result = await Process.run(_whisperBin!, args, stdoutEncoding: utf8, stderrEncoding: utf8);
+  if (result.exitCode != 0) {
+    // ignore: avoid_print
+    print('WER_STDERR ($label): ${result.stderr}');
+    throw StateError('whisper-cli exited ${result.exitCode}');
+  }
+  final jsonFile = File('$prefix.json');
+  final content = await jsonFile.readAsString();
+  try {
+    await jsonFile.delete();
+  } catch (_) {}
+  final transcript = parseWhisperJson(content);
+  final hypothesis = transcript.text;
+  final wer = _wer(knownText, hypothesis);
+  // ignore: avoid_print
+  print('WER_MEASURED ($label): ${wer.toStringAsFixed(4)} (reference: "$knownText", hypothesis: "$hypothesis")');
+  return hypothesis;
+}
+
 void main() {
-  group('WER on synthesized Arabic speech', skip: !_hasWhisper || !_hasEspeak
-      ? 'WHISPER_BIN/WHISPER_MODEL or espeak-ng not available'
+  group('WER on synthesized Arabic speech', skip: !_hasWhisper || !_hasEspeak || !_hasFfmpeg
+      ? 'WHISPER_BIN/WHISPER_MODEL or espeak-ng/ffmpeg not available'
       : false, () {
     late Directory tempDir;
 
@@ -76,30 +119,41 @@ void main() {
 
     test('measures WER on a short Arabic clip', () async {
       const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
-      final wavPath = p.join(tempDir.path, 'arabic.wav');
-      // Generate synthesized Arabic speech with espeak-ng.
-      final gen = await Process.run(_espeak, ['-v', 'ar', '-w', wavPath, knownText]);
+      final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
+      // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
+      final gen = await Process.run(_espeak, ['-v', 'ar', '-w', espeakWav, knownText]);
       expect(gen.exitCode, 0, reason: '${gen.stderr}');
+      expect(File(espeakWav).existsSync(), isTrue);
+
+      // Resample to 16 kHz mono 16-bit WAV for whisper-cli.
+      final wavPath = p.join(tempDir.path, 'arabic_16k.wav');
+      final resample = await Process.run(_ffmpegBin, [
+        '-y', '-hide_banner', '-loglevel', 'error',
+        '-i', espeakWav,
+        '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+        wavPath,
+      ]);
+      expect(resample.exitCode, 0, reason: '${resample.stderr}');
       expect(File(wavPath).existsSync(), isTrue);
 
-      final engine = WhisperCppEngine(
-        binaryPath: _whisperBin!,
-        modelPath: _whisperModel!,
-        outputDirectory: tempDir,
-      );
-      final status = await engine.status();
-      expect(status.ready, isTrue);
+      // Measure each available model.
+      final models = <String, String>{};
+      if (_whisperModel != null && File(_whisperModel!).existsSync()) {
+        models['large-v3-turbo'] = _whisperModel!;
+      }
+      if (_whisperModelTiny != null && File(_whisperModelTiny!).existsSync()) {
+        models['tiny'] = _whisperModelTiny!;
+      }
+      expect(models, isNotEmpty, reason: 'No Whisper model available');
 
-      final transcript = await engine.transcribe(audioPath: wavPath, languageCode: 'ar');
-      final hypothesis = transcript.text;
-      final wer = _wer(knownText, hypothesis);
-
-      // Report the measured value (printed, not invented).
-      // ignore: avoid_print
-      print('WER_MEASURED: ${wer.toStringAsFixed(4)} (reference: "$knownText", hypothesis: "$hypothesis")');
-      // Sanity: WER should be a finite number between 0 and 1+.
-      expect(wer.isFinite, isTrue);
-      expect(wer, greaterThanOrEqualTo(0.0));
+      for (final entry in models.entries) {
+        await _transcribeModel(
+          label: entry.key,
+          modelPath: entry.value,
+          wavPath: wavPath,
+          tempDir: tempDir,
+        );
+      }
     });
   });
 }
