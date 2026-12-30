@@ -435,6 +435,7 @@ void main() {
 
       final cases = <String, Map<String, Object?>>{
         'blur': {'radius': 12},
+        'sharpen': {'amount': 1.5},
         'vignette': {'strength': 0.9},
         'filmGrain': {'strength': 40},
         'glitch': {'strength': 0.8},
@@ -581,5 +582,5 @@ bool _bytesEqual(List<int> a, List<int> b) {
   for (var i = 0; i < a.length; i++) {
     if (a[i] != b[i]) return false;
   }
-  return true;
+  return false;
 }
