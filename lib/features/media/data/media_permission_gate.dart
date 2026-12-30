@@ -69,20 +69,30 @@ class PermissionHandlerMediaPermissionGate implements MediaPermissionGate {
   }
 
   @override
-  Future<MediaAccessStatus> checkAccess(MediaType type) async {
-    try {
-      return _map(await _permissionFor(type).status);
-    } catch (_) {
-      return MediaAccessStatus.notDetermined;
-    }
-  }
-
-  @override
   Future<MediaAccessStatus> requestAccess(MediaType type) async {
+    // Desktop platforms (Windows, Linux, macOS) have no runtime media
+    // permission: the file picker itself mediates access. Going through
+    // permission_handler there can report "denied" and block imports even
+    // though the user picked a file, so grant access directly on desktop.
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      return MediaAccessStatus.granted;
+    }
     try {
       return _map(await _permissionFor(type).request());
     } catch (_) {
       return MediaAccessStatus.denied;
+    }
+  }
+
+  @override
+  Future<MediaAccessStatus> checkAccess(MediaType type) async {
+    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+      return MediaAccessStatus.granted;
+    }
+    try {
+      return _map(await _permissionFor(type).status);
+    } catch (_) {
+      return MediaAccessStatus.notDetermined;
     }
   }
 
