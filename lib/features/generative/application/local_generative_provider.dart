@@ -311,7 +311,11 @@ class LocalGenerativeProvider implements GenerativeProvider {
         final file = File(out);
         if (!await file.exists()) continue;
         final bytes = await file.readAsBytes();
-        final score = laplacianVariance(bytes, kThumbnailSampleWidth, kThumbnailSampleHeight);
+        final sharpness = laplacianVariance(bytes, kThumbnailSampleWidth, kThumbnailSampleHeight);
+        final brightness = meanBrightness(bytes);
+        // Prefer sharp frames that are not too dark or too bright.
+        final brightnessPenalty = (brightness - 128).abs() / 128.0;
+        final score = sharpness * (1.0 - brightnessPenalty.clamp(0.0, 0.9));
         if (score > bestScore) {
           bestScore = score;
           bestTime = timeMs;

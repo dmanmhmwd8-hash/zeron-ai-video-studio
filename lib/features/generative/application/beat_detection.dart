@@ -130,3 +130,13 @@ double laplacianVariance(Uint8List gray, int width, int height) {
   }
   return variance / values.length;
 }
+
+/// Mean brightness of a gray frame (0..255).
+double meanBrightness(Uint8List gray) {
+  if (gray.isEmpty) return 0;
+  var sum = 0;
+  for (final v in gray) {
+    sum += v;
+  }
+  return sum / gray.length;
+}
