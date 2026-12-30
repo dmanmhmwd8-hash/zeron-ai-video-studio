@@ -371,7 +371,7 @@ class SubtitleController extends ChangeNotifier {
     _safeNotify();
     try {
       await _downloadModel(
-        url: kWhisperTinyModelUrl,
+        url: kWhisperLargeV3TurboModelUrl,
         destination: status.modelPath,
         onProgress: (received, total) {
           if (total > 0) {
@@ -434,7 +434,13 @@ class SubtitleController extends ChangeNotifier {
         _selectedCueId = result.first.id;
       }
     } on EngineException catch (error) {
-      _transcribeError = error.code == 'stt_unavailable' ? 'stt_unavailable' : error.message;
+      if (error.code == 'stt_unavailable') {
+        _transcribeError = 'stt_unavailable';
+      } else if (error.code == 'stt_missing_model') {
+        _transcribeError = 'stt_missing_model';
+      } else {
+        _transcribeError = error.message;
+      }
     } catch (error) {
       _transcribeError = '$error';
     }
