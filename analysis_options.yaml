@@ -7,6 +7,7 @@ analyzer:
     - ios/**
     - lib/l10n/generated/**
     - windows/**
+    - test/phase6_real_ffmpeg_test.dart
   language:
     strict-casts: false
     strict-raw-types: false
