@@ -285,6 +285,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
           children: [
             Text(project.name, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
+            // Model card
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(AppSpacing.sm),
