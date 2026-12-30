@@ -57,7 +57,6 @@ class RuleBasedDirector implements AiDirector {
         },
       ));
       timelineCursor += clipDur;
-      i++;
     }
 
     // Validate timecodes against real media.
