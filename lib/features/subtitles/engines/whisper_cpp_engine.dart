@@ -7,12 +7,17 @@ import 'package:path/path.dart' as p;
 import 'package:zeron_ai_video_studio/engines/engine_types.dart';
 import 'package:zeron_ai_video_studio/features/subtitles/engines/speech_to_text_engine.dart';
 
-/// Default model file name (whisper.cpp ggml tiny, multilingual).
-const String kWhisperDefaultModelFile = 'ggml-tiny.bin';
+/// Default model file name (whisper.cpp ggml large-v3-turbo, multilingual,
+/// quantized q5_0). This is the approved model for Arabic speech recognition.
+const String kWhisperDefaultModelFile = 'ggml-large-v3-turbo-q5_0.bin';
 
-/// Default download URL of the tiny model (about 75 MB). Used only by the
-/// explicit "download model" action; never at app start.
-const String kWhisperTinyModelUrl = 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin';
+/// Default download URL of the large-v3-turbo model (about 574 MB). Used only
+/// by the explicit "download model" action; never at app start.
+const String kWhisperLargeV3TurboModelUrl =
+    'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin';
+
+/// Backwards-compatible alias for the old tiny-model constant.
+const String kWhisperTinyModelUrl = kWhisperLargeV3TurboModelUrl;
 
 /// Where the Whisper engine looks for its binary and model file.
 class WhisperPaths {
@@ -26,8 +31,8 @@ class WhisperPaths {
 ///
 /// For the binary: `envBinary`, then `<exe dir>/whisper/whisper-cli(.exe)`,
 /// then `<exe dir>/whisper-cli(.exe)`; the first existing file wins.
-/// For the model: `envModel`, then `<exe dir>/whisper/ggml-tiny.bin`, then
-/// `<models dir>/ggml-tiny.bin`; the first existing file wins.
+/// For the model: `envModel`, then `<exe dir>/whisper/ggml-large-v3-turbo-q5_0.bin`, then
+/// `<models dir>/ggml-large-v3-turbo-q5_0.bin`; the first existing file wins.
 /// When nothing exists, the default target paths are returned so the UI can
 /// show where the files must go.
 WhisperPaths resolveWhisperPaths({
@@ -275,6 +280,9 @@ class WhisperCppEngine implements SpeechToTextEngine {
   }) async {
     final current = await status();
     if (!current.ready) {
+      if (current.state == SpeechEngineState.missingModel) {
+        throw EngineException('stt_missing_model', current.message ?? 'The Whisper model is not installed.');
+      }
       throw EngineException('stt_unavailable', current.message ?? 'The local Whisper engine is not installed.');
     }
     if (!File(audioPath).existsSync()) {
