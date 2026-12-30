@@ -172,7 +172,6 @@ class QwenModelProvider implements LocalModelProvider {
       '-m', modelFilePath,
       '-p', prompt,
       '-n', '$maxTokens',
-      '--json',
       '-no-cnv',
     ];
     final ProcessResult result;
