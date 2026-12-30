@@ -118,15 +118,15 @@ Pty Language       Age/Gender VoiceName          File                 Other Lang
  5  ar              --/M      Arabic             sem\ar               
 
 
-ESPEAK_COMMAND: espeak-ng.exe -v ar -w C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\arabic_espeak.wav مرحبا بالعالم هذا اختبار للكلام العربي
+ESPEAK_COMMAND: espeak-ng.exe -v ar -w C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\arabic_espeak.wav -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\arabic_text.txt
 ESPEAK_EXIT: 0 stderr=
-ESPEAK_WAV_SIZE: 13318 bytes
+ESPEAK_WAV_SIZE: 174276 bytes
 ESPEAK_VOLUME: exit=0
-[aist#0:0/pcm_s16le @ 000001eecc63b4c0] Guessed Channel Layout: mono
-Input #0, wav, from 'C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\arabic_espeak.wav':
-  Duration: 00:00:00.30, bitrate: 353 kb/s
+[aist#0:0/pcm_s16le @ 000002c83aa68480] Guessed Channel Layout: mono
+Input #0, wav, from 'C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\arabic_espeak.wav':
+  Duration: 00:00:03.95, bitrate: 352 kb/s
   Stream #0:0: Audio: pcm_s16le ([1][0][0][0] / 0x0001), 22050 Hz, mono, s16, 352 kb/s
-[Parsed_volumedetect_0 @ 000001eecc5d8640] n_samples: 0
+[Parsed_volumedetect_0 @ 000002c83aa08c40] n_samples: 0
 Stream mapping:
   Stream #0:0 -> #0:0 (pcm_s16le (native) -> pcm_s16le (native))
 Press [q] to stop, [?] for help
@@ -136,20 +136,23 @@ Output #0, null, to 'pipe:':
   Stream #0:0: Audio: pcm_s16le, 22050 Hz, mono, s16, 352 kb/s
     Metadata:
       encoder         : Lavc63.24.100 pcm_s16le
-[Parsed_volumedetect_0 @ 000001eecc5d9040] n_samples: 6637
-[Parsed_volumedetect_0 @ 000001eecc5d9040] mean_volume: -91.0 dB
-[Parsed_volumedetect_0 @ 000001eecc5d9040] max_volume: -91.0 dB
-[Parsed_volumedetect_0 @ 000001eecc5d9040] histogram_91db: 6637
-[out#0/null @ 000001eecc5ec5c0] video:0KiB audio:13KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
-size=N/A time=00:00:00.30 bitrate=N/A speed=80.5x elapsed=0:00:00.00    
+[Parsed_volumedetect_0 @ 000002c83aa09340] n_samples: 87116
+[Parsed_volumedetect_0 @ 000002c83aa09340] mean_volume: -20.6 dB
+[Parsed_volumedetect_0 @ 000002c83aa09340] max_volume: -4.0 dB
+[Parsed_volumedetect_0 @ 000002c83aa09340] histogram_3db: 2
+[Parsed_volumedetect_0 @ 000002c83aa09340] histogram_4db: 36
+[Parsed_volumedetect_0 @ 000002c83aa09340] histogram_5db: 92
+[out#0/null @ 000002c83aa1c540] video:0KiB audio:170KiB subtitle:0KiB other streams:0KiB global headers:0KiB muxing overhead: unknown
+size=N/A time=00:00:03.95 bitrate=N/A speed= 754x elapsed=0:00:00.00    
 
-ESPEAK_DURATION: 00:00:00.30
+ESPEAK_MAX_VOLUME: -4.0 dB
+ESPEAK_DURATION: 00:00:03.95
 RESAMPLE_EXIT: 0 stderr=
-RESAMPLED_WAV_SIZE: 9710 bytes
-WER_COMMAND (large-v3-turbo): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-large-v3-turbo-q5_0.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\whisper_large-v3-turbo_1798658008306754 -ojf -l ar -ml 1 -sow -np
-WER_MEASURED (large-v3-turbo): 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "ترجمة نانسي قنقر")
-WER_COMMAND (tiny): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-tiny.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_167854a\whisper_tiny_1798658037539192 -ojf -l ar -ml 1 -sow -np
-WER_MEASURED (tiny): 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "او")
+RESAMPLED_WAV_SIZE: 126506 bytes
+WER_COMMAND (large-v3-turbo): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-large-v3-turbo-q5_0.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\whisper_large-v3-turbo_1798658953355975 -ojf -l ar -ml 1 -sow -np
+WER_MEASURED (large-v3-turbo): 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "اشتركوا في القناة")
+WER_COMMAND (tiny): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-tiny.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_c8000083\whisper_tiny_1798658983830108 -ojf -l ar -ml 1 -sow -np
+WER_MEASURED (tiny): 1.1667 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "بابي الادم فابا اكتما الادم فابا بابي")
 ::endgroup::
 
 🎉 1 test passed.
