@@ -9,7 +9,7 @@
 # Environment overrides: WHISPER_RELEASE_TAG, WHISPER_WITH_MODEL=1, WHISPER_MODEL_FILE.
 param(
   [string]$ReleaseTag = $(if ($env:WHISPER_RELEASE_TAG) { $env:WHISPER_RELEASE_TAG } else { "b5907" }),
-  [string]$ModelFile = $(if ($env:WHISPER_MODEL_FILE) { $env:WHISPER_MODEL_FILE } else { "ggml-tiny.bin" }),
+  [string]$ModelFile = $(if ($env:WHISPER_MODEL_FILE) { $env:WHISPER_MODEL_FILE } else { "ggml-large-v3-turbo-q5_0.bin" }),
   [switch]$WithModel
 )
 $ErrorActionPreference = "Stop"
