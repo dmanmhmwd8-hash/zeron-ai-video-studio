@@ -128,3 +128,15 @@ if(EXISTS "${WHISPER_BUNDLE_DIR}/whisper-cli.exe")
     COMPONENT Runtime
     FILES_MATCHING PATTERN "whisper-cli.exe" PATTERN "*.dll" PATTERN "*.bin")
 endif()
+
+# Bundle the local Llama engine (llama-cli.exe and its DLLs) in a
+# `llama` folder next to the app. The CI workflow (or
+# windows/runner/llama/fetch_llama.ps1) fills this folder; nothing here is in
+# git. Without it the AI director falls back to the rule-based director.
+set(LLAMA_BUNDLE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/runner/llama")
+if(EXISTS "${LLAMA_BUNDLE_DIR}/llama-cli.exe")
+  install(DIRECTORY "${LLAMA_BUNDLE_DIR}/"
+    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}/llama"
+    COMPONENT Runtime
+    FILES_MATCHING PATTERN "llama-cli.exe" PATTERN "*.dll")
+endif()

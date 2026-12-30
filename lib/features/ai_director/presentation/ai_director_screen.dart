@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
@@ -10,7 +11,9 @@ import 'package:zeron_ai_video_studio/engines/ai_director.dart';
 import 'package:zeron_ai_video_studio/engines/ai_director_mode.dart';
 import 'package:zeron_ai_video_studio/engines/arabic_command_interpreter.dart';
 import 'package:zeron_ai_video_studio/engines/local_ai_director.dart';
+import 'package:zeron_ai_video_studio/core/platform/desktop_support.dart';
 import 'package:zeron_ai_video_studio/engines/local_model_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:zeron_ai_video_studio/engines/rule_based_director.dart';
 import 'package:zeron_ai_video_studio/features/projects/data/project_repository.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
@@ -35,11 +38,23 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
   final TextEditingController _commandController = TextEditingController();
   String? _commandReply;
 
-  final LocalModelProvider _provider = QwenModelProvider();
+  late final LocalModelProvider _provider;
   StreamSubscription<ModelDownloadProgress>? _downloadSub;
   ModelDownloadProgress? _downloadProgress;
   bool _downloading = false;
   String? _downloadError;
+
+  @override
+  void initState() {
+    super.initState();
+    final exe = currentExecutablePath();
+    final modelPath = p.join(Directory.systemTemp.path, 'qwen3.5-4b.gguf');
+    _provider = QwenModelProvider(
+      modelFilePath: modelPath,
+      executablePath: exe,
+      windows: Platform.isWindows,
+    );
+  }
 
   @override
   void didChangeDependencies() {
