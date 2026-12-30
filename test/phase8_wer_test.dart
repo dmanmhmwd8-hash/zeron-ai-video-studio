@@ -25,7 +25,7 @@ final String _ffmpegBin = Platform.environment['FFMPEG_BIN'] ??
     (Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
 final String _espeak = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
 final bool _hasEspeak = _commandExists(_espeak);
-final bool _hasFfmpeg = File(_ffmpegBin).existsSync() || _commandExists(_ffmpegBin);
+final bool _hasFfmpeg = _commandExists(_ffmpegBin);
 final bool _hasWhisper = _whisperBin != null &&
     File(_whisperBin!).existsSync();
 
@@ -119,11 +119,36 @@ void main() {
 
     test('measures WER on a short Arabic clip', timeout: const Timeout(Duration(minutes: 10)), () async {
       const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
+      // Check that the Arabic voice is really available in espeak-ng.
+      final voices = await Process.run(_espeak, ['--voices=ar']);
+      // ignore: avoid_print
+      print('ESPEAK_VOICES_AR: exit=${voices.exitCode}\n${voices.stdout}\n${voices.stderr}');
       final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
       // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
-      final gen = await Process.run(_espeak, ['-v', 'ar', '-w', espeakWav, knownText]);
+      final espeakArgs = ['-v', 'ar', '-w', espeakWav, knownText];
+      // ignore: avoid_print
+      print('ESPEAK_COMMAND: $_espeak ${espeakArgs.join(' ')}');
+      final gen = await Process.run(_espeak, espeakArgs);
+      // ignore: avoid_print
+      print('ESPEAK_EXIT: ${gen.exitCode} stderr=${gen.stderr}');
       expect(gen.exitCode, 0, reason: '${gen.stderr}');
       expect(File(espeakWav).existsSync(), isTrue);
+      final espeakSize = File(espeakWav).lengthSync();
+      // ignore: avoid_print
+      print('ESPEAK_WAV_SIZE: $espeakSize bytes');
+
+      // Measure duration and volume of the espeak clip.
+      final vol = await Process.run(_ffmpegBin, [
+        '-hide_banner', '-i', espeakWav, '-af', 'volumedetect', '-f', 'null', '-',
+      ]);
+      // ignore: avoid_print
+      print('ESPEAK_VOLUME: exit=${vol.exitCode}\n${vol.stderr}');
+      // Duration from ffmpeg stderr (Duration: HH:MM:SS.xx).
+      final durMatch = RegExp(r'Duration: (\d{2}):(\d{2}):(\d{2}\.\d{2})').firstMatch(vol.stderr.toString());
+      if (durMatch != null) {
+        // ignore: avoid_print
+        print('ESPEAK_DURATION: ${durMatch.group(1)}:${durMatch.group(2)}:${durMatch.group(3)}');
+      }
 
       // Resample to 16 kHz mono 16-bit WAV for whisper-cli.
       final wavPath = p.join(tempDir.path, 'arabic_16k.wav');
@@ -133,8 +158,14 @@ void main() {
         '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
         wavPath,
       ]);
+      // ignore: avoid_print
+      print('RESAMPLE_EXIT: ${resample.exitCode} stderr=${resample.stderr}');
       expect(resample.exitCode, 0, reason: '${resample.stderr}');
       expect(File(wavPath).existsSync(), isTrue);
+      final resampledSize = File(wavPath).lengthSync();
+      // ignore: avoid_print
+      print('RESAMPLED_WAV_SIZE: $resampledSize bytes');
+      expect(resampledSize, greaterThan(0));
 
       // Measure each available model.
       final models = <String, String>{};
