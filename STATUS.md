@@ -1,22 +1,30 @@
 # STATUS
 
 ## Phase
-Phase 7 — AI Director (المخرج الذكي)
+Phase 7 — AI Director (Part A: model wired for real)
 
 ## What was really tested on windows-latest
-- CI workflow `windows.yml` green on both `windows-desktop` and `main` for the previous import-fix turn (runs 52671186442 and 52671336053): Analyze, Test (including `windows_import_test.dart` and `phase7_ai_director_test.dart`), Build Windows release, installer content check, uploads.
-- windows-desktop branch: CI run 52688966988 (commit 4e5f5c33) — ALL STEPS GREEN: Analyze, Test (all tests), Build Windows release, Check bundled FFmpeg, Build installer (86,370,485 bytes), Check installer size (>=50MB), Upload portable app, Upload installer.
-  - Artifacts: `zeron-windows-portable` (123,499,150 bytes ~117.8 MB), `zeron-windows-installer` (85,845,024 bytes ~81.9 MB).
-  - Run URL: https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52688966988
-- main branch: CI run 52694553612 (commit 1eac9a54) — ALL STEPS GREEN: Analyze, Test (all tests), Build Windows release, Check bundled FFmpeg, Build installer, Check installer size, Upload portable app, Upload installer.
-  - Run URL: https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52694553612
-- For this Phase 7 turn: local `flutter analyze lib/` passes with no issues; `flutter test test/phase7_ai_director_test.dart test/phase7_model_plan_test.dart` passes (18 tests).
-- LocalAiDirector JSON parsing verified by `phase7_model_plan_test.dart`: a fake model response flows from plan to applied timeline with undo, and a bad response with out-of-range timecodes is rejected (empty plan).
+- CI workflow `windows.yml` green on both `windows-desktop` and `main` for this turn:
+  - windows-desktop: run 52703723349 (commit ba5e864b) — ALL STEPS GREEN.
+  - main: run 52703798050 (commit 4eba977d) — ALL STEPS GREEN.
+- Analyze: `flutter analyze lib/` passes with no issues.
+- Test: all tests pass including `phase7_llama_inference_test.dart` which:
+  - Downloads a real Qwen2.5-0.5B-Instruct Q4_K_M GGUF (~469 MB) from HuggingFace.
+  - Runs the bundled llama-cli.exe (b13810 Windows CPU x64) through QwenModelProvider.infer with a fixed prompt.
+  - Asserts a valid edit plan comes back and that wrong timecodes are rejected.
+- Bundle Llama engine: fetch_llama.ps1 fetches llama-cli.exe + all .dll files; verified present next to app.
+- Build Windows release: succeeded.
+- Check bundled FFmpeg next to app: passed.
+- Build installer (Inno Setup): succeeded.
+- Check installer contains FFmpeg and FFprobe: passed.
+- Artifacts:
+  - zeron-windows-portable: 146,358,487 bytes (~139.6 MB) — run https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52703723349
+  - zeron-windows-installer: 97,435,846 bytes (~92.9 MB) — run https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52703723349
 
 ## What could not be tested
-- No Windows machine available in this VM; the full director UI, model download progress, and GGUF inference were not run on Windows. GGUF inference is not wired (no native runtime bundled); `QwenModelProvider.infer` reports `inference_unavailable` honestly.
-- Rule-based director improvements (silence/gap, loudest/sharpest) are basic; only unit-tested via existing `phase7_ai_director_test.dart`.
-- Arabic edit-from-text new intents (mute, add title at spoken words, cut range, trim tail, delete segment) are parsed/executed but not covered by UI tests.
+- No Windows machine in this VM; the full director UI, model download progress bar, and GGUF inference were only exercised via CI on windows-latest.
+- VRAM too small / CPU fallback path was not exercised on real hardware with a GPU; the ModelRuntime tries GPU first then falls back to CPU, but only CPU was tested in CI.
+- Arabic WER measurement, speech/silence analysis, and translation are Phase 8 (not started).
 
 ## Next phase
-Phase 8.
+Phase 8 — Speech and silence analysis with Whisper large-v3-turbo, measured Arabic word error rate on a small real Arabic sample, cut silence and filler words as undoable commands, edit from the transcript, translation with MADLAD-400 kept behind the provider interface and disabled by default, burned titles and a thumbnail picker.
