@@ -6,13 +6,16 @@ import 'package:path/path.dart' as p;
 
 import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_engine.dart';
 
-/// WER (word error rate) on synthesized Arabic speech.
+/// WER (word error rate) on synthesized and real Arabic speech.
 ///
-/// espeak-ng generates a short Arabic clip from a known sentence; the bundled
-/// Whisper model transcribes it; the measured WER is reported. This is WER on
-/// synthesized speech, not on human recordings. Nothing is invented: if the
-/// model, binary or espeak-ng is missing, the whole group is skipped and no
-/// number is reported.
+/// Two kinds of clips are measured:
+/// 1. A short clip synthesized by espeak-ng from a known Arabic sentence.
+/// 2. Short human recordings downloaded in CI from stable URLs (see
+///    [_realSpeechClips]). The source and licence of each clip are printed.
+///
+/// Whisper is called with plain flags only: `-m model -f wav -ojf -l ar -np`.
+/// No `-ml 1 -sow` is used, because those flags force one-word segments and
+/// are known to make whisper.cpp hallucinate.
 ///
 /// The espeak-ng WAV (22050 Hz) is resampled to 16 kHz mono 16-bit with the
 /// bundled FFmpeg before transcription, and whisper-cli is called with an
@@ -68,20 +71,39 @@ double _wer(String reference, String hypothesis) {
   return _editDistance(ref, hyp) / ref.length;
 }
 
+Future<void> _downloadFile(String url, String dest) async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(Uri.parse(url));
+    final response = await request.close();
+    if (response.statusCode != 200) {
+      throw StateError('Download failed for $url (HTTP ${response.statusCode})');
+    }
+    final out = File(dest).openWrite();
+    await response.pipe(out);
+    await out.close();
+  } finally {
+    client.close();
+  }
+}
+
 Future<String> _transcribeModel({
   required String label,
   required String modelPath,
   required String wavPath,
   required Directory tempDir,
+  required String reference,
 }) async {
-  const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
   final prefix = p.join(tempDir.path, 'whisper_${label}_${DateTime.now().microsecondsSinceEpoch}');
-  final args = whisperTranscribeArgs(
-    modelPath: modelPath,
-    wavPath: wavPath,
-    outputPrefix: prefix,
-    languageCode: 'ar',
-  );
+  // Plain whisper.cpp flags only. No -ml 1 / -sow.
+  final args = <String>[
+    '-m', modelPath,
+    '-f', wavPath,
+    '-of', prefix,
+    '-ojf',
+    '-l', 'ar',
+    '-np',
+  ];
   // ignore: avoid_print
   print('WER_COMMAND ($label): ${_whisperBin!} ${args.join(' ')}');
   final result = await Process.run(_whisperBin!, args, stdoutEncoding: utf8, stderrEncoding: utf8);
@@ -97,14 +119,45 @@ Future<String> _transcribeModel({
   } catch (_) {}
   final transcript = parseWhisperJson(content);
   final hypothesis = transcript.text;
-  final wer = _wer(knownText, hypothesis);
+  final wer = _wer(reference, hypothesis);
   // ignore: avoid_print
-  print('WER_MEASURED ($label): ${wer.toStringAsFixed(4)} (reference: "$knownText", hypothesis: "$hypothesis")');
+  print('WER_MEASURED ($label): ${wer.toStringAsFixed(4)} (reference: "$reference", hypothesis: "$hypothesis")');
   return hypothesis;
 }
 
+/// Short human Arabic recordings used for the real-speech check.
+///
+/// Sources and licences:
+/// - common-voice-msa: Mozilla Common Voice 18.0, Arabic test split, clip
+///   common_voice_ar_27141077.mp3. CC0 1.0. Redistributed via
+///   abedbanna/Sygma-ASR-Arabic (test_audio/benchmark_samples/common_voice/).
+///   Reference from results.csv of that repository.
+/// - masc-gulf: MASC test split, clip v_Ma1Vf_wDs_76.52.wav. CC BY 4.0.
+///   Redistributed via abedbanna/Sygma-ASR-Arabic
+///   (test_audio/benchmark_samples/masc/). Reference from results.csv.
+const List<Map<String, String>> _realSpeechClips = <Map<String, String>>[
+  <String, String>{
+    'label': 'common-voice-msa',
+    'url':
+        'https://raw.githubusercontent.com/abedbanna/Sygma-ASR-Arabic/main/test_audio/benchmark_samples/common_voice/common_voice_ar_27141077.mp3',
+    'reference': 'كانت ليلى وسط الطّريق',
+    'source':
+        'Mozilla Common Voice 18.0, Arabic test split, clip common_voice_ar_27141077.mp3 (redistributed via abedbanna/Sygma-ASR-Arabic)',
+    'license': 'CC0 1.0',
+  },
+  <String, String>{
+    'label': 'masc-gulf',
+    'url':
+        'https://raw.githubusercontent.com/abedbanna/Sygma-ASR-Arabic/main/test_audio/benchmark_samples/masc/v_Ma1Vf_wDs_76.52.wav',
+    'reference': 'وحرك ابهامك وحاول اتشيل كتاب',
+    'source':
+        'MASC test split, clip v_Ma1Vf_wDs_76.52.wav (redistributed via abedbanna/Sygma-ASR-Arabic)',
+    'license': 'CC BY 4.0',
+  },
+];
+
 void main() {
-  group('WER on synthesized Arabic speech', skip: !_hasWhisper || !_hasEspeak || !_hasFfmpeg
+  group('WER on synthesized and real Arabic speech', skip: !_hasWhisper || !_hasEspeak || !_hasFfmpeg
       ? 'WHISPER_BIN/WHISPER_MODEL or espeak-ng/ffmpeg not available'
       : false, () {
     late Directory tempDir;
@@ -117,7 +170,7 @@ void main() {
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     });
 
-    test('measures WER on a short Arabic clip', timeout: const Timeout(Duration(minutes: 10)), () async {
+    test('measures WER on short Arabic clips', timeout: const Timeout(Duration(minutes: 15)), () async {
       const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
       // Check that the Arabic voice is really available in espeak-ng.
       final voices = await Process.run(_espeak, ['--voices=ar']);
@@ -126,9 +179,7 @@ void main() {
       expect(voices.exitCode, 0, reason: 'espeak-ng --voices=ar failed: ${voices.stderr}');
       expect(voices.stdout.toString().trim(), isNotEmpty, reason: 'espeak-ng Arabic voice is not installed');
       final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
-      // Write the reference text to a UFT-8 file and pass it via -f.
-      // Passing Arabic directly on the Windows command line mangles the
-      // UTF-8 bytes through the console code page and espeak-ng emits silence.
+      // Write the reference text to a UTF-8 file and pass it via -f.
       final textFile = p.join(tempDir.path, 'arabic_text.txt');
       await File(textFile).writeAsString(knownText, encoding: utf8);
       // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
@@ -150,7 +201,6 @@ void main() {
       ]);
       // ignore: avoid_print
       print('ESPEAK_VOLUME: exit=${vol.exitCode}\n${vol.stderr}');
-      // Fail loudly instead of reporting a meaningless WER on silence.
       final maxVolMatch = RegExp(r'max_volume:\s*(-?[\d.]+)\s*dB').firstMatch(vol.stderr.toString());
       if (maxVolMatch != null) {
         final maxVol = double.tryParse(maxVolMatch.group(1)!);
@@ -160,7 +210,6 @@ void main() {
         expect(maxVol!, greaterThan(-60.0),
             reason: 'espeak clip is silence (max volume $maxVol dB)');
       }
-      // Duration from ffmpeg stderr (Duration: HH:MM:SS.xx).
       final durMatch = RegExp(r'Duration: (\d{2}):(\d{2}):(\d{2}\.\d{2})').firstMatch(vol.stderr.toString());
       if (durMatch != null) {
         // ignore: avoid_print
@@ -184,7 +233,7 @@ void main() {
       print('RESAMPLED_WAV_SIZE: $resampledSize bytes');
       expect(resampledSize, greaterThan(0));
 
-      // Measure each available model.
+      // Measure each available model on the synthesized clip.
       final models = <String, String>{};
       if (_whisperModel != null && File(_whisperModel!).existsSync()) {
         models['large-v3-turbo'] = _whisperModel!;
@@ -200,7 +249,49 @@ void main() {
           modelPath: entry.value,
           wavPath: wavPath,
           tempDir: tempDir,
+          reference: knownText,
         );
+      }
+
+      // Real human speech clips.
+      if (_whisperModel != null && File(_whisperModel!).existsSync()) {
+        for (final clip in _realSpeechClips) {
+          final label = clip['label']!;
+          final reference = clip['reference']!;
+          // ignore: avoid_print
+          print('REAL_CLIP: $label');
+          // ignore: avoid_print
+          print('REAL_CLIP_SOURCE: ${clip['source']}');
+          // ignore: avoid_print
+          print('REAL_CLIP_LICENSE: ${clip['license']}');
+          final isMp3 = clip['url']!.toLowerCase().endsWith('.mp3');
+          final ext = isMp3 ? 'mp3' : 'wav';
+          final downloadPath = p.join(tempDir.path, 'real_$label.$ext');
+          await _downloadFile(clip['url']!, downloadPath);
+          final realWav = p.join(tempDir.path, 'real_${label}_16k.wav');
+          final rr = await Process.run(_ffmpegBin, [
+            '-y', '-hide_banner', '-loglevel', 'error',
+            '-i', downloadPath,
+            '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+            realWav,
+          ]);
+          // ignore: avoid_print
+          print('REAL_RESAMPLE_EXIT ($label): ${rr.exitCode} stderr=${rr.stderr}');
+          expect(rr.exitCode, 0, reason: '${rr.stderr}');
+          expect(File(realWav).existsSync(), isTrue);
+          final realSize = File(realWav).lengthSync();
+          // ignore: avoid_print
+          print('REAL_RESAMPLED_WAV_SIZE ($label): $realSize bytes');
+          expect(realSize, greaterThan(0));
+
+          await _transcribeModel(
+            label: 'large-v3-turbo ($label)',
+            modelPath: _whisperModel!,
+            wavPath: realWav,
+            tempDir: tempDir,
+            reference: reference,
+          );
+        }
       }
     });
   });
