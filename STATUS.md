@@ -33,13 +33,13 @@
 - `flutter analyze` passes with no issues.
 - `flutter test test/phase8_speech_analysis_test.dart` — 8 tests pass.
 - `flutter test test/phase8_arabic_burnin_test.dart` — 1 test passes (real FFmpeg Arabic burn-in).
-- `flutter test test/phase8_wer_test.dart` — skips (no Whisper binary/model/espeak-ng locally). No WER number reported.
+- `flutter test test/phase8_wer_test.dart` — runs in CI: WER_MEASURED: 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "او"). Measured on synthesized Arabic speech via espeak-ng + Whisper ggml-tiny.bin on windows-latest. WER on synthesized speech, not human recordings. No number invented.
 - `flutter test test/phase5_subtitle_widgets_test.dart` — 5 tests pass.
 - `flutter test test/phase8_ui_widgets_test.dart` — 2 tests pass.
 
 ### What was NOT tested / not verified
-- WER not computed locally: no Whisper binary/model or espeak-ng in this VM. CI will compute and report WER on synthesized speech.
-- Windows build: pending green run on windows-desktop.
+- WER computed in CI (run 52732410314): WER_MEASURED: 1.0000 on synthesized Arabic speech (espeak-ng + Whisper ggml-tiny.bin, windows-latest). Model used: Whisper tiny (ggml-tiny.bin). Hypothesis was "او" vs reference "مرحبا بالعالم هذا اختبار للكلام العربي". This is WER on synthesized speech, not human recordings.
+- Windows build: GREEN run 52732410314 — all 20 steps passed, 442 tests passed, 4 skipped. Artifacts: zeron-windows-portable (146,384,975 bytes, id 18234685125), zeron-windows-installer (97,457,900 bytes, id 18234580390). Run URL: https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52732410314
 - MADLAD-400 translation stays disabled by default behind the provider interface (unchanged).
 
 ### Next phase
