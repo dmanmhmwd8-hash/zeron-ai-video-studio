@@ -390,8 +390,15 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('studioUndo')));
     await tester.pump();
     await _flushSave(tester);
-    final undone = (await tester.runAsync(() => harness.repository.load(project.id)))!;
-    expect(undone.extensions.audio.normalize, isFalse);
+    Project? undone;
+    for (var i = 0; i < 50; i++) {
+      undone = await tester.runAsync(() => harness.repository.load(project.id));
+      if (undone != null && undone.extensions.audio.normalize == false) break;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(undone, isNotNull);
+    expect(undone!.extensions.audio.normalize, isFalse);
     await tester.tap(find.byKey(const ValueKey('studioRedo')));
     await tester.pump();
     await _flushSave(tester);
@@ -447,8 +454,15 @@ void main() {
     expect(find.byKey(const ValueKey('voiceoverError')), findsNothing);
 
     await _flushSave(tester);
-    final saved = (await tester.runAsync(() => harness.repository.load(project.id)))!;
-    final track = saved.tracks.where((t) => t.id == 'track_voiceover').single;
+    Project? saved;
+    for (var i = 0; i < 50; i++) {
+      saved = await tester.runAsync(() => harness.repository.load(project.id));
+      if (saved != null && saved.tracks.any((t) => t.id == 'track_voiceover')) break;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(saved, isNotNull);
+    final track = saved!.tracks.where((t) => t.id == 'track_voiceover').single;
     expect(track.name, 'Voiceover');
     expect(track.type, TrackType.audio);
     final clip = track.clips.single;
