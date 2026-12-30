@@ -109,13 +109,10 @@ Changed 105 dependencies!
 3 packages have newer versions incompatible with dependency constraints.
 Try `flutter pub outdated` for more information.
 
-::group::✅ Passing tests
-✅ WER on synthesized Arabic speech measures WER on a short Arabic clip
-WER_COMMAND (large-v3-turbo): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-large-v3-turbo-q5_0.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_51f2901b\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_51f2901b\whisper_large-v3-turbo_1798646328650910 -ojf -l ar -ml 1 -sow -np
-WER_MEASURED (large-v3-turbo): 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "ترجمة نانسي قنقر")
-WER_COMMAND (tiny): D:\a\zeron-ai-video-studio\zeron-ai-video-studio/windows/runner/whisper/whisper-cli.exe -m D:\a\_temp/zeron-whisper-models/ggml-tiny.bin -f C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_51f2901b\arabic_16k.wav -of C:\Users\RUNNER~1\AppData\Local\Temp\zeron_wer_51f2901b\whisper_tiny_1798646357662355 -ojf -l ar -ml 1 -sow -np
-WER_MEASURED (tiny): 1.0000 (reference: "مرحبا بالعالم هذا اختبار للكلام العربي", hypothesis: "او")
+::group::⏭️ Skipped tests
+⏭️ WER on synthesized Arabic speech measures WER on a short Arabic clip (skipped)
+Skip: WHISPER_BIN/WHISPER_MODEL or espeak-ng/ffmpeg not available
 ::endgroup::
 
-🎉 1 test passed.
+🎉 0 tests passed, 1 skipped.
 exit=0
