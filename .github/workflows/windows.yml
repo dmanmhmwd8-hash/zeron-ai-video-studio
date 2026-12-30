@@ -71,11 +71,25 @@ jobs:
           Write-Host "Model size: $((Get-Item $modelPath).Length) bytes"
           echo "ZERON_LLAMA_MODEL=$modelPath" >> $env:GITHUB_ENV
 
+      - name: Download Whisper model for speech test
+        shell: pwsh
+        run: |
+          $modelDir = Join-Path $env:RUNNER_TEMP 'zeron-whisper-models'
+          New-Item -ItemType Directory -Force -Path $modelDir | Out-Null
+          $modelPath = Join-Path $modelDir 'ggml-tiny.bin'
+          if (-not (Test-Path $modelPath)) {
+            Invoke-WebRequest -Uri 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin' -OutFile $modelPath
+          }
+          Write-Host "Whisper model size: $((Get-Item $modelPath).Length) bytes"
+          echo "ZERON_WHISPER_MODEL=$modelPath" >> $env:GITHUB_ENV
+
       - name: Test
         env:
           FFMPEG_DIR: ${{ github.workspace }}/windows/runner/ffmpeg
           ZERON_LLAMA_BINARY: ${{ github.workspace }}/windows/runner/llama/llama-cli.exe
           ZERON_LLAMA_MODEL: ${{ runner.temp }}/zeron-models/qwen2.5-0.5b-instruct-q4_k_m.gguf
+          WHISPER_BIN: ${{ github.workspace }}/windows/runner/whisper/whisper-cli.exe
+          WHISPER_MODEL: ${{ runner.temp }}/zeron-whisper-models/ggml-tiny.bin
         run: flutter test
 
       - name: Build Windows release
