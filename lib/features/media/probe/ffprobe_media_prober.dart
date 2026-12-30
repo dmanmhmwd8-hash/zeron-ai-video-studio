@@ -56,4 +56,3 @@ class FfprobeMediaProber implements MediaProber {
     );
   }
 }
-

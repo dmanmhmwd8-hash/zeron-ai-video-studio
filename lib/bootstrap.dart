@@ -89,61 +89,148 @@ class AppDependencies {
   /// Creates the preview player of the editing workspace (`video_player`).
   final PreviewPlayerFactory? playerFactory;
 
-  /// Render jobs outside the widget tree, shared across
-  /// screens, plus maintained after disposal.
+  /// Render jobs outside the widget tree, shared by the editor, the project
+  /// screen and the export screen.
   final ExportJobManager? exportJobManager;
 
-  /// Subtitle engine for the editor and export burn-in.
-  final SubtitleEngine subtitleEngine;
+  /// Subtitle cues, SRT/VTT import and export, and ASS burn-in files.
+  final SubtitleEngine? subtitleEngine;
 
-  /// Offline speech-to-text engine (Whisper cpp).
-  final SpeechToTextEngine speechEngine;
+  /// Local, offline speech-to-text engine (Whisper by default).
+  final SpeechToTextEngine? speechEngine;
 
-  /// Offline translation engine (CTranslate).
-  final TranslationEngine translationEngine;
+  /// Offline translation. Reports unavailable unless a local model exists.
+  final TranslationEngine? translationEngine;
 
-  /// Coordinator for transcription jobs (extract audio, splics, save).
-  final SubtitleTranscriptionService transcriptionService;
+  /// Extracts audio with FFmpeg and runs [speechEngine] on it.
+  final SubtitleTranscriptionService? transcriptionService;
 
-  /// On-device Ffmpeg runner used for export, thumbnails, proxy.
-  final FfmpegRunner runner;
+  /// Raw FFmpeg runner shared with the Phase 6 audio and generative tools.
+  final FfmpegRunner? runner;
 
-  /// Audio measurement service for audio studio.
-  final AudioMeasureService audioMeasureService;
+  /// Measures the noise floor before and after noise reduction.
+  final AudioMeasureService? audioMeasureService;
 
-  /// Voiceover recorder using ffmpeg.
-  final VoiceoverRecorder voiceoverRecorder;
+  /// Records voiceover from the machine microphone.
+  final VoiceoverRecorder? voiceoverRecorder;
 
-  /// Generative providers (local + cloud).
-  final List<GenerativeProvider> generativeProviders;
+  /// Generative providers: the local on-device provider first, then cloud
+  /// adapters that stay disabled until a key is configured.
+  final List<GenerativeProvider>? generativeProviders;
 }
 
-/// Creates an [AppDependencies] with the filesystem backend selected for the
-/// current platform. On desktop this uses the bundled FFmpeg executables,
-/// on mobile it uses the packaged ffmpeg_cit binaries.
-future AppDependencies bootstrap() async {
-  final storage = await StorageManager.create();
-  final repository = ProjectRepository(storage.projectsOin2);
-  const processEnv = Platform.environment['Process_Environment'];
-  final importEngine = createImportEngine(
+/// Production wiring: documents folder storage, SharedPreferences settings,
+/// real picker, permission gate, probers and thumbnail generator.
+Future<AppDependencies> createProductionDependencies() async {
+  final documentsDirectory = await getApplicationDocumentsDirectory();
+  final storage = StorageManager.inAppDocuments(documentsDirectory);
+  await storage.ensureRoot();
+
+  final repository = JsonProjectRepository(storage: storage);
+
+  // FFmpeg binding: native ffmpeg-kit libraries (package
+  // ffmpeg_kit_flutter_new_min_gpl) on Android and iOS; the ffmpeg/ffprobe
+  // executables through Process on desktop (Linux, macOS, Windows).
+  // Android/iOS keep the native FFmpegKit binding. Desktop (Windows, Linux,
+  // macOS) runs the ffmpeg/ffprobe executables. On Windows the build bundles
+  // ffmpeg.exe and ffprobe.exe next to the app executable; those are used
+  // first, then a PATH lookup.
+  final FfmpegRunner ffmpegRunner = (Platform.isAndroid || Platform.isIOS)
+      ? FFmpegKitRunner()
+      : _desktopFfmpegRunner();
+
+  final MediaProber fallbackProber = (Platform.isAndroid || Platform.isIOS)
+      ? const VideoPlayerProber()
+      : FfprobeMediaProber(runner: ffmpegRunner);
+
+  final prober = CompositeMediaProber(
+    isoBmffProbe: const IsoBmffProbe(),
+    imageHeaderProbe: const ImageHeaderProbe(),
+    fallbackProber: fallbackProber,
+  );
+  final importEngine = MediaImportEngine(
+    storage: storage,
+    prober: prober,
+    thumbnailGenerator: const NativeThumbnailGenerator(),
+  );
+
+  final preferences = await SharedPreferences.getInstance();
+  final settingsController = SettingsController(store: SharedPreferencesSettingsStore(preferences));
+  await settingsController.load();
+
+  final projectListController = ProjectListController(repository: repository);
+
+  final mediaProcessing = FfmpegMediaProcessingEngine(
+    runner: ffmpegRunner,
+    scratchDirectory: storage.scratchDirectory,
+  );
+  final previewCache = PreviewCache(directory: storage.previewCacheDirectory, maxBytes: 96 * 1024 * 1024);
+  final waveformCache = PreviewCache(directory: storage.waveformCacheDirectory, maxBytes: 8 * 1024 * 1024);
+  final exportJobManager = ExportJobManager(runner: ffmpegRunner, storage: storage, repository: repository);
+  await exportJobManager.load();
+
+  // Phase 5: subtitles and local speech-to-text. whisper.cpp runs as a separate
+  // process; the binary and the ggml model are not in git. Look for them next
+  // to the app (windows/runner/whisper), then in the app models folder, then
+  // use ZERON_WHISPER_BINARY / ZERON_WHISPER_MODEL when set.
+  final modelsDirectory = Directory(p.join(storage.rootDirectory.path, 'models'));
+  final whisperPaths = resolveWhisperPaths(
+    executablePath: currentExecutablePath(),
+    modelsDirectory: modelsDirectory.path,
+    windows: Platform.isWindows,
+    envBinary: Platform.environment['ZERON_WHISPER_BINARY'],
+    envModel: Platform.environment['ZERON_WHISPER_MODEL'],
+  );
+  final speechEngine = WhisperCppEngine(
+    binaryPath: whisperPaths.binaryPath,
+    modelPath: whisperPaths.modelPath,
+    outputDirectory: storage.scratchDirectory,
+  );
+  final subtitleEngine = DefaultSubtitleEngine();
+  final transcriptionService = SubtitleTranscriptionService(
+    runner: ffmpegRunner,
+    scratchDirectory: storage.scratchDirectory,
+    speech: speechEngine,
+    subtitles: subtitleEngine,
+  );
+  final translationEngine = LocalTranslationEngine(
+    modelPath: p.join(modelsDirectory.path, 'translation.bin'),
+    runnerPath: '',
+  );
+
+  return AppDependencies(
     storage: storage,
     repository: repository,
-    mediaProcessingEngine: Platform.isWindows || Platform.isMacOS || Platform.isLinux
-        ? FfmpegMediaProcessingEngine()
-        : FfmpegMediaProcessingEngine.ffmpegc(ffmpegKitRunner.instance()),
-    probers: [
-      ImageHeaderProbe(),
-      IsoBmffProbe(),
-      // On desktop fall back to ffprobe esape for containers that
-      // the pure-Dart probers don't understand (MKV, WebM, AVI, WAV, FLAC, ...).
-      if (Platform.isWindows || Platform.isMacOS || Platform.isLinux)
-          FfprobeMediaProber.fromExecutable(resolveDesktopTool('ffprobe', executablePath: currentExecutablePath(), fallback: 'ffprobe', windows: Platform.isWindows))
-          else
-            VideoPlayerProber(),
+    importEngine: importEngine,
+    mediaPicker: const FilePickerMediaPicker(),
+    permissionGate: const PermissionHandlerMediaPermissionGate(),
+    settingsController: settingsController,
+    projectListController: projectListController,
+    mediaProcessing: mediaProcessing,
+    previewCache: previewCache,
+    waveformCache: waveformCache,
+    playerFactory: () => VideoPlayerAdapter(),
+    exportJobManager: exportJobManager,
+    subtitleEngine: subtitleEngine,
+    speechEngine: speechEngine,
+    translationEngine: translationEngine,
+    transcriptionService: transcriptionService,
+    runner: ffmpegRunner,
+    audioMeasureService: AudioMeasureService(runner: ffmpegRunner, scratchDirectory: storage.scratchDirectory),
+    voiceoverRecorder: FfmpegVoiceoverRecorder(runner: ffmpegRunner),
+    generativeProviders: [
+      LocalGenerativeProvider(runner: ffmpegRunner, scratchDirectory: storage.scratchDirectory),
+      ...cloudProvidersFromEnvironment(),
     ],
   );
-  ...
-  final ffmpegRunner = Platform.isWindows || Platform.isMacOS || Platform.isLinux
-      ? _desktopFfmpegRunner()
-      : FfmpegRunner.ffmpegcig(ffmpegKitRunner.instance());
-  final storageManager...
+}
+
+/// Desktop FFmpeg bridge: bundled executables first, then PATH.
+FfmpegRunner _desktopFfmpegRunner() {
+  final exe = currentExecutablePath();
+  final windows = Platform.isWindows;
+  String pick(String name) => exe.isEmpty
+      ? name
+      : resolveDesktopTool(name, executablePath: exe, fallback: name, windows: windows);
+  return ProcessFfmpegRunner(ffmpegExecutable: pick('ffmpeg'), ffprobeExecutable: pick('ffprobe'));
+}
