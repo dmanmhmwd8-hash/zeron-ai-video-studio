@@ -772,6 +772,12 @@ class _SubtitleScreenState extends State<SubtitleScreen> {
                 label: Text(l10n.subtitleSpeechDownloadModel),
               ),
             ],
+            const SizedBox(height: AppSpacing.xs),
+            Text(
+              l10n.subtitleSpeechLimits,
+              key: const ValueKey('subtitleSpeechLimits'),
+              style: Theme.of(context).textTheme.labelSmall?.copyWith(color: AppColors.textTertiary),
+            ),
             if (controller.downloadingModel) ...[
               const SizedBox(height: AppSpacing.xs),
               LinearProgressIndicator(value: controller.downloadPercent / 100),
