@@ -25,7 +25,7 @@ final String _ffmpegBin = Platform.environment['FFMPEG_BIN'] ??
     (Platform.isWindows ? 'ffmpeg.exe' : 'ffmpeg');
 final String _espeak = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
 final bool _hasEspeak = _commandExists(_espeak);
-final bool _hasFfmpeg = _commandExists(_ffmpegBin);
+final bool _hasFfmpeg = File(_ffmpegBin).existsSync() || _commandExists(_ffmpegBin);
 final bool _hasWhisper = _whisperBin != null &&
     File(_whisperBin!).existsSync();
 
