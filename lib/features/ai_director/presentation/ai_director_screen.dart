@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -33,6 +35,12 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
   final TextEditingController _commandController = TextEditingController();
   String? _commandReply;
 
+  final LocalModelProvider _provider = QwenModelProvider();
+  StreamSubscription<ModelDownloadProgress>? _downloadSub;
+  ModelDownloadProgress? _downloadProgress;
+  bool _downloading = false;
+  String? _downloadError;
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -52,7 +60,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = 'تعذّر تحميل المشروع: $e';
         _loading = false;
       });
     }
@@ -61,9 +69,16 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
   Future<void> _runAuto() async {
     final project = _project;
     if (project == null) return;
-    setState(() => _running = true);
+    if (project.mediaSources.isEmpty) {
+      setState(() => _error = 'لا توجد وسائط. أضف مقاطع في المشروع أولاً.');
+      return;
+    }
+    setState(() {
+      _running = true;
+      _error = null;
+    });
     try {
-      final director = LocalAiDirector(provider: const UnavailableModelProvider());
+      final director = LocalAiDirector(provider: _provider);
       final plan = await director.plan(
         project,
         const DirectorBrief(goal: 'auto', localeCode: 'ar'),
@@ -77,7 +92,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = 'فشل التحليل: $e';
         _running = false;
       });
     }
@@ -87,16 +102,22 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
     final project = _project;
     final plan = _plan;
     if (project == null || plan == null) return;
-    final director = RuleBasedDirector();
-    final after = await director.applyPlan(project, plan, acceptedStepIds: _acceptedIds);
-    if (!mounted) return;
-    final repo = context.read<ProjectRepository>();
-    await repo.save(after);
-    if (!mounted) return;
-    setState(() {
-      _project = after;
-      _plan = null;
-    });
+    try {
+      final director = RuleBasedDirector();
+      final after = await director.applyPlan(project, plan, acceptedStepIds: _acceptedIds);
+      if (!mounted) return;
+      final repo = context.read<ProjectRepository>();
+      await repo.save(after);
+      if (!mounted) return;
+      setState(() {
+        _project = after;
+        _plan = null;
+        _acceptedIds = <String>{};
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _error = 'فشل تطبيق الخطة: $e');
+    }
   }
 
   Future<void> _editStep(DirectorStep step) async {
@@ -170,8 +191,54 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      setState(() => _commandReply = e.toString());
+      setState(() => _commandReply = 'لم يتم فهم الأمر: $e');
     }
+  }
+
+  Future<void> _startDownload() async {
+    final size = _provider.modelSizeBytes;
+    final mb = (size / (1024 * 1024)).toStringAsFixed(0);
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('تنزيل النموذج'),
+        content: Text('سيتم تنزيل $mb MB. هل تريد المتابعة؟'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('تنزيل')),
+        ],
+      ),
+    );
+    if (confirm != true) return;
+    setState(() {
+      _downloading = true;
+      _downloadError = null;
+      _downloadProgress = null;
+    });
+    _downloadSub?.cancel();
+    _downloadSub = _provider.downloadModel().listen(
+      (p) {
+        if (!mounted) return;
+        setState(() => _downloadProgress = p);
+      },
+      onError: (e) {
+        if (!mounted) return;
+        setState(() {
+          _downloading = false;
+          _downloadError = 'فشل التنزيل: $e';
+        });
+      },
+      onDone: () {
+        if (!mounted) return;
+        setState(() => _downloading = false);
+      },
+    );
+  }
+
+  Future<void> _cancelDownload() async {
+    await _provider.cancelDownload();
+    if (!mounted) return;
+    setState(() => _downloading = false);
   }
 
   Future<void> _leave() async {
@@ -184,6 +251,7 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
 
   @override
   void dispose() {
+    _downloadSub?.cancel();
     _commandController.dispose();
     super.dispose();
   }
@@ -192,102 +260,189 @@ class _AiDirectorScreenState extends State<AiDirectorScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     if (_loading) {
-      return Scaffold(appBar: AppBar(title: Text('المخرج الذكي')), body: const Center(child: CircularProgressIndicator()));
+      return Scaffold(
+        appBar: AppBar(title: const Text('المخرج الذكي')),
+        body: const Center(child: CircularProgressIndicator()),
+      );
     }
     if (_error != null && _project == null) {
-      return Scaffold(appBar: AppBar(title: Text('المخرج الذكي')), body: Center(child: Text(_error!)));
+      return Scaffold(
+        appBar: AppBar(title: const Text('المخرج الذكي')),
+        body: Center(child: Text(_error!)),
+      );
     }
     final project = _project!;
     final plan = _plan;
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: _leave),
-        title: Text('المخرج الذكي'),
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(AppSpacing.md),
-        children: [
-          Text(project.name, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: AppSpacing.sm),
-          FilledButton.icon(
-            onPressed: _running ? null : _runAuto,
-            icon: const Icon(Icons.auto_awesome),
-            label: Text(_running ? 'جارٍ التحليل…' : 'مونتاج تلقائي'),
-          ),
-          if (plan != null) ...[
+    return Directionality(
+      textDirection: TextDirection.rtl,
+      child: Scaffold(
+        appBar: AppBar(
+          leading: BackButton(onPressed: _leave),
+          title: const Text('المخرج الذكي'),
+        ),
+        body: ListView(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          children: [
+            Text(project.name, style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: AppSpacing.sm),
-            Text('الوضع: ${plan.directorMode == DirectorMode.localModel ? "نموذج محلي" : "قواعد (احتياطي)"}'),
-            Text(plan.summary),
-            for (final s in plan.steps)
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(AppSpacing.sm),
-                  child: Row(
-                    children: [
-                      Checkbox(
-                        value: _acceptedIds.contains(s.id),
-                        onChanged: (v) => setState(() {
-                          if (v == true) {
-                            _acceptedIds.add(s.id);
-                          } else {
-                            _acceptedIds.remove(s.id);
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.sm),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('النموذج: ${_provider.modelName}',
+                        style: Theme.of(context).textTheme.titleSmall),
+                    Text(
+                      'الحجم: ${( _provider.modelSizeBytes / (1024 * 1024)).toStringAsFixed(0)} MB',
+                      style: Theme.of(context).textTheme.bodySmall,
+                    ),
+                    const SizedBox(height: 4),
+                    const Text(
+                      'يمكن للنموذج: قطع، ترتيب، ترجمة، موسيقى. لا يمكنه إنشاء لقطات جديدة أو تغيير الوجوه.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    const SizedBox(height: 8),
+                    if (_downloading) ...[
+                      LinearProgressIndicator(
+                        value: _downloadProgress?.fraction,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        _downloadProgress == null
+                            ? 'جارٍ التحضير…'
+                            : '${(_downloadProgress!.fraction * 100).toStringAsFixed(0)}%',
+                      ),
+                      TextButton(onPressed: _cancelDownload, child: const Text('إلغاء')),
+                    ] else ...[
+                      FutureBuilder<bool>(
+                        future: _provider.isAvailable(),
+                        builder: (ctx, snap) {
+                          final isAvail = snap.data == true;
+                          if (isAvail) {
+                            return const Text('النموذج متاح على الجهاز.');
                           }
-                        }),
-                      ),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(s.description),
-                            Text('${s.startMs} - ${s.endMs} ms', style: Theme.of(context).textTheme.bodySmall),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.edit),
-                        onPressed: () => _editStep(s),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => setState(() {
-                          _acceptedIds.remove(s.id);
-                          _plan = DirectorPlan(
-                            id: plan.id,
-                            title: plan.title,
-                            summary: plan.summary,
-                            steps: plan.steps.where((x) => x.id != s.id).toList(),
-                            createdAt: plan.createdAt,
-                            localeCode: plan.localeCode,
-                            estimatedDurationMs: plan.estimatedDurationMs,
-                            directorMode: plan.directorMode,
+                          return FilledButton.icon(
+                            onPressed: _startDownload,
+                            icon: const Icon(Icons.download),
+                            label: const Text('تنزيل النموذج'),
                           );
-                        }),
+                        },
                       ),
                     ],
-                  ),
+                    if (_downloadError != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Text(_downloadError!, style: const TextStyle(color: Colors.red)),
+                      ),
+                  ],
                 ),
               ),
-            Row(
-              children: [
-                FilledButton(onPressed: _applyPlan, child: const Text('تطبيق')),
-                const SizedBox(width: 8),
-                OutlinedButton(onPressed: () => setState(() { _plan = null; _acceptedIds = <String>{}; }), child: Text(l10n.actionCancel)),
-              ],
             ),
+            const SizedBox(height: AppSpacing.sm),
+            if (project.mediaSources.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(AppSpacing.md),
+                child: Text('لا توجد وسائط. أضف مقاطع في المشروع أولاً.'),
+              )
+            else
+              FilledButton.icon(
+                onPressed: _running ? null : _runAuto,
+                icon: const Icon(Icons.auto_awesome),
+                label: Text(_running ? 'جارٍ التحليل…' : 'مونتاج تلقائي'),
+              ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(_error!, style: const TextStyle(color: Colors.red)),
+              ),
+            if (plan != null) ...[
+              const SizedBox(height: AppSpacing.sm),
+              Text('الوضع: ${plan.directorMode == DirectorMode.localModel ? "نموذج محلي" : "قواعد (احتياطي)"}'),
+              Text(plan.summary),
+              if (plan.steps.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.all(AppSpacing.sm),
+                  child: Text('لم تُنتج الخطة أي خطوات صالحة.'),
+                ),
+              for (final s in plan.steps)
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppSpacing.sm),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          value: _acceptedIds.contains(s.id),
+                          onChanged: (v) => setState(() {
+                            if (v == true) {
+                              _acceptedIds.add(s.id);
+                            } else {
+                              _acceptedIds.remove(s.id);
+                            }
+                          }),
+                        ),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(s.description),
+                              Text('${s.startMs} - ${s.endMs} ms',
+                                  style: Theme.of(context).textTheme.bodySmall),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.edit),
+                          onPressed: () => _editStep(s),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() {
+                            _acceptedIds.remove(s.id);
+                            _plan = DirectorPlan(
+                              id: plan.id,
+                              title: plan.title,
+                              summary: plan.summary,
+                              steps: plan.steps.where((x) => x.id != s.id).toList(),
+                              createdAt: plan.createdAt,
+                              localeCode: plan.localeCode,
+                              estimatedDurationMs: plan.estimatedDurationMs,
+                              directorMode: plan.directorMode,
+                            );
+                          }),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              Row(
+                children: [
+                  FilledButton(onPressed: _applyPlan, child: const Text('تطبيق')),
+                  const SizedBox(width: 8),
+                  OutlinedButton(
+                    onPressed: () => setState(() {
+                      _plan = null;
+                      _acceptedIds = <String>{};
+                    }),
+                    child: Text(l10n.actionCancel),
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: AppSpacing.lg),
+            TextField(
+              controller: _commandController,
+              decoration: const InputDecoration(labelText: 'تعديل من النص'),
+              onSubmitted: (_) => _runCommand(),
+            ),
+            FilledButton(onPressed: _runCommand, child: const Text('تنفيذ')),
+            if (_commandReply != null)
+              Padding(
+                padding: const EdgeInsets.only(top: AppSpacing.sm),
+                child: Text(_commandReply!),
+              ),
           ],
-          const SizedBox(height: AppSpacing.lg),
-          TextField(
-            controller: _commandController,
-            decoration: const InputDecoration(labelText: 'تعديل من النص'),
-            onSubmitted: (_) => _runCommand(),
-          ),
-          FilledButton(onPressed: _runCommand, child: const Text('تنفيذ')),
-          if (_commandReply != null)
-            Padding(
-              padding: const EdgeInsets.only(top: AppSpacing.sm),
-              child: Text(_commandReply!),
-            ),
-        ],
+        ),
       ),
     );
   }

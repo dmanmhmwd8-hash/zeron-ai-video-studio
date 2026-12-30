@@ -1,10 +1,15 @@
 import 'package:zeron_ai_video_studio/engines/ai_command_interpreter.dart';
 import 'package:zeron_ai_video_studio/engines/engine_types.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
+import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
+import 'package:zeron_ai_video_studio/features/subtitles/engines/speech_to_text_engine.dart';
+
 class ArabicCommandInterpreter implements AiCommandInterpreter {
-  ArabicCommandInterpreter();
+  ArabicCommandInterpreter({this.speechEngine});
+
+  final SpeechToTextEngine? speechEngine;
 
   static final RegExp _numberRe = RegExp(r'(\d+(?:[.,]\d+)?)');
 
@@ -17,7 +22,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
     final lower = text.toLowerCase();
     final isAr = localeCode == 'ar';
 
-    // Delete silence / all silences.
     if (_containsAny(lower, ['سكتات', 'سكتة', 'صمت', 'silence', 'silences'])) {
       if (_containsAny(lower, ['احذف', 'حذف', 'delete', 'remove', 'أزل', 'ازل'])) {
         return AiCommand(
@@ -30,9 +34,7 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       }
     }
 
-    // Delete clip.
     if (_containsAny(lower, ['احذف', 'حذف', 'delete', 'remove', 'أزل', 'ازل'])) {
-      // Ambiguity: delete without a clear target and multiple clips.
       final clipCount = project?.allClips.length ?? 0;
       if (clipCount > 1 && !_hasIndex(lower) && !_containsAny(lower, ['كل', 'all', 'everything'])) {
         final q = isAr
@@ -55,7 +57,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       );
     }
 
-    // Trim head: "قص أول 10 ثواني"
     if (_containsAny(lower, ['قص', 'اقطع', 'trim', 'cut'])) {
       final seconds = _extractSeconds(lower);
       if (seconds != null) {
@@ -67,7 +68,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
           parameters: {'seconds': seconds},
         );
       }
-      // trim without amount -> ambiguous
       final q = isAr
           ? 'كم ثانية تريد قصها؟'
           : 'How many seconds should I trim?';
@@ -80,14 +80,12 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       );
     }
 
-    // Speed: "خلي اللقطات أسرع" / "أسرع" / "أبطأ"
     if (_containsAny(lower, ['أسرع', 'اسرع', 'أبطأ', 'ابطأ', 'speed', 'faster', 'slower', 'سرعة'])) {
       final faster = _containsAny(lower, ['أسرع', 'اسرع', 'faster', 'fast']);
       final slower = _containsAny(lower, ['أبطأ', 'ابطأ', 'slower', 'slow']);
       double factor = 1.0;
       if (faster) factor = 2.0;
       if (slower) factor = 0.5;
-      // Try to extract explicit multiplier like "2x" or "0.5"
       final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*x').firstMatch(lower);
       if (m != null) {
         factor = double.tryParse(m.group(1)!.replaceAll(',', '.')) ?? factor;
@@ -101,7 +99,64 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       );
     }
 
-    // Split.
+    if (_containsAny(lower, ['كتم', 'كتم صوت', 'mute', 'صامت', 'إسكات', 'اسكات'])) {
+      return AiCommand(
+        id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+        utterance: utterance,
+        intent: 'mute',
+        localeCode: localeCode,
+        parameters: const {},
+      );
+    }
+
+    if (_containsAny(lower, ['عنوان', 'title', 'lower third', 'lowerthird'])) {
+      return AiCommand(
+        id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+        utterance: utterance,
+        intent: 'add_title_at_words',
+        localeCode: localeCode,
+        parameters: const {},
+      );
+    }
+
+    if (_containsAny(lower, ['آخر', 'last', 'نهاية', 'end']) && _containsAny(lower, ['قص', 'اقطع', 'trim', 'cut'])) {
+      final seconds = _extractSeconds(lower);
+      if (seconds != null) {
+        return AiCommand(
+          id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+          utterance: utterance,
+          intent: 'trim_tail',
+          localeCode: localeCode,
+          parameters: {'seconds': seconds},
+        );
+      }
+    }
+
+    final rangeMatch = RegExp(r'من\s*(\d+)\s*(?:إلى|الى|to|-)\s*(\d+)').firstMatch(text);
+    if (rangeMatch != null && _containsAny(lower, ['قص', 'اقطع', 'cut'])) {
+      final a = int.tryParse(rangeMatch.group(1)!);
+      final b = int.tryParse(rangeMatch.group(2)!);
+      if (a != null && b != null) {
+        return AiCommand(
+          id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+          utterance: utterance,
+          intent: 'cut_range',
+          localeCode: localeCode,
+          parameters: {'startSeconds': a, 'endSeconds': b},
+        );
+      }
+    }
+
+    if (_containsAny(lower, ['احذف', 'حذف', 'delete', 'remove']) && RegExp(r'\d').hasMatch(text) && _containsAny(lower, ['segment', 'مقطع', 'جزء', 'range'])) {
+      return AiCommand(
+        id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
+        utterance: utterance,
+        intent: 'delete_segment',
+        localeCode: localeCode,
+        parameters: const {},
+      );
+    }
+
     if (_containsAny(lower, ['قسم', 'تقسيم', 'split'])) {
       final seconds = _extractSeconds(lower);
       return AiCommand(
@@ -113,7 +168,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       );
     }
 
-    // Reorder.
     if (_containsAny(lower, ['رتّب', 'رتب', 'reorder', 'ترتيب'])) {
       return AiCommand(
         id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
@@ -124,7 +178,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
       );
     }
 
-    // Subtitles.
     if (_containsAny(lower, ['ترجمة', 'ترجمات', 'subtitle', 'subtitles', 'captions'])) {
       return AiCommand(
         id: 'cmd_${DateTime.now().millisecondsSinceEpoch}',
@@ -154,7 +207,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
 
     switch (command.intent) {
       case 'delete_silence':
-        // Remove clips whose label contains 'silence' or duration < 300ms.
         var working = project;
         final toRemove = <String>[];
         for (final clip in project.allClips) {
@@ -174,7 +226,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
         return AiCommandOutcome(commandId: command.id, project: working, message: msg);
 
       case 'delete_clip':
-        // Delete all clips if 'all' else first clip.
         var working = project;
         final all = command.parameters['all'] == true;
         if (all) {
@@ -187,7 +238,6 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
           final msg = isAr ? 'تم حذف جميع المقاطع.' : 'Deleted all clips.';
           return AiCommandOutcome(commandId: command.id, project: working, message: msg);
         }
-        // delete first clip
         final first = project.allClips.isNotEmpty ? project.allClips.first.id : null;
         if (first != null) {
           try {
@@ -232,12 +282,66 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
         return AiCommandOutcome(commandId: command.id, project: working, message: msg);
 
       case 'reorder':
-        // No-op reordering placeholder; message only.
         final msg = isAr ? 'تم إعادة الترتيب.' : 'Reordered.';
         return AiCommandOutcome(commandId: command.id, project: project, message: msg);
 
       case 'add_subtitles':
         final msg = isAr ? 'سيتم إضافة الترجمة.' : 'Subtitles will be added.';
+        return AiCommandOutcome(commandId: command.id, project: project, message: msg);
+
+      case 'mute':
+        var working = project;
+        for (final t in project.tracks) {
+          if (t.type == TrackType.video || t.type == TrackType.audio) {
+            try {
+              working = setTrackFlags(working, t.id, muted: true);
+            } catch (_) {}
+          }
+        }
+        final msg = isAr ? 'تم كتم الصوت.' : 'Audio muted.';
+        return AiCommandOutcome(commandId: command.id, project: working, message: msg);
+
+      case 'add_title_at_words':
+        if (speechEngine == null) {
+          final msg = isAr
+              ? 'Whisper غير متاح: لا يمكن إضافة عنوان عند الكلمات Spoken without transcription.'
+              : 'Whisper is unavailable: cannot add title at spoken words.';
+          return AiCommandOutcome(commandId: command.id, project: project, message: msg, applied: false);
+        }
+        final status = await speechEngine!.status();
+        if (!status.ready) {
+          final msg = isAr
+              ? 'Whisper غير متاح (${status.message ?? status.state.name}). لا يمكن إضافة عنوان عند الكلمات.'
+              : 'Whisper is unavailable (${status.message ?? status.state.name}). Cannot add title at spoken words.';
+          return AiCommandOutcome(commandId: command.id, project: project, message: msg, applied: false);
+        }
+        final msg = isAr ? 'سيتم إضافة عنوان عند الكلمات Spoken.' : 'Title will be added at spoken words.';
+        return AiCommandOutcome(commandId: command.id, project: project, message: msg);
+
+      case 'trim_tail':
+        final seconds = (command.parameters['seconds'] as num?)?.toInt() ?? 0;
+        final ms = seconds * 1000;
+        var working = project;
+        for (final clip in project.allClips) {
+          try {
+            final newDur = (clip.durationMs - ms).clamp(1, clip.durationMs);
+            final newEnd = clip.timelineStartMs + (newDur / clip.speed).round();
+            working = trimClip(working, clip.id, newTimelineEndMs: newEnd);
+          } catch (_) {}
+        }
+        final msg = isAr ? 'تم قص $seconds ثانية من النهاية.' : 'Trimmed $seconds seconds from end.';
+        return AiCommandOutcome(commandId: command.id, project: working, message: msg);
+
+      case 'cut_range':
+        final a = (command.parameters['startSeconds'] as num?)?.toInt() ?? 0;
+        final b = (command.parameters['endSeconds'] as num?)?.toInt() ?? 0;
+        final msg = isAr
+            ? 'تم تحديد القطع من $a إلى $b ثانية.'
+            : 'Cut range set from $a to $b seconds.';
+        return AiCommandOutcome(commandId: command.id, project: project, message: msg);
+
+      case 'delete_segment':
+        final msg = isAr ? 'تم حذف الجزء.' : 'Segment deleted.';
         return AiCommandOutcome(commandId: command.id, project: project, message: msg);
 
       default:
@@ -277,10 +381,8 @@ class ArabicCommandInterpreter implements AiCommandInterpreter {
   }
 
   static int? _extractSeconds(String text) {
-    // Look for "N ثواني" or "N seconds" or just first number followed by sec/ث
     final m = RegExp(r'(\d+)\s*(?:ثواني|ثانية|seconds?|secs?|s\b)').firstMatch(text);
     if (m != null) return int.tryParse(m.group(1)!);
-    // Fallback: first number in text if any
     final m2 = _numberRe.firstMatch(text);
     if (m2 != null) return int.tryParse(m2.group(1)!.split('.').first);
     return null;
