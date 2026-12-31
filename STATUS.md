@@ -129,12 +129,12 @@
 - Cancel: nlmeans export cancelled after first progress event -> ok=false, output file removed.
 - Apply/undo: `ApplyQualityCommand` creates `track_quality` with `qualityTool=colorGrade, exposure=0.5`; undo removes the track; redo restores it.
 - Originals untouched: all exports write new files under the exports directory; inputs are only read.
-- Local full suite (Linux, before the Windows espeak-ng lookup change in the test helper): `flutter analyze` 0 issues; `flutter test` 478 passed, 6 skipped. After that test-helper-only change, the audio tests were rerun locally (5 passed: audio denoise, voice isolation, balance, plus the two matching tests covered by the filter) and `flutter analyze test/phase12_quality_test.dart` was clean.
+- Local full suite (Linux): `flutter analyze` 0 issues; `flutter test` 478 passed, 6 skipped (Phase 12 test file: 11 passed; `flutter analyze` on the changed files 0 issues). The skipped tests need Whisper/LLM model files that are not present on this machine; CI downloads them and runs the Whisper tests.
 
 ### Tested
 - `test/phase12_quality_test.dart`: colour grade controls on pixels + real export, colour match (mean/std and histogram) to a real reference still, FFmpeg lanczos upscale, Real-ESRGAN missing-model exception + download progress/cancel/full download on a local HTTP server, slow motion (minterpolate and duplicate) frame count/duration, vidstab shake reduction, hqdn3d and nlmeans video denoise, afftdn audio denoise, DSP voice isolation, balance to target LUFS with stem gains, cancel with partial-file removal, ApplyQualityCommand undo/redo. Every export is checked with ffprobe and a clean decode; measured numbers are printed as `MEASURED` lines.
 - `test/phase12_ui_test.dart`: editor AppBar `editorOpenQuality` button (tooltip `اللون والجودة`) opens the Arabic RTL quality screen; checks tool dropdown, preview/export buttons, model note, colour controls, RTL direction, and switching to slow motion shows the interpolated/duplicate mode selector.
-- CI runs the same tests on Windows.
+- CI runs the same tests on Windows (both runs green; see CI Results).
 
 ### Not tested
 - Real-ESRGAN inference (GPU, model weights, output quality): not run in CI or locally; only the missing-model path and downloader are tested. Which upscale path was measured: FFmpeg lanczos + unsharp.
