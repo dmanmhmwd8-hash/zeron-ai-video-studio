@@ -13,7 +13,8 @@ import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_eng
 /// camera cut boundaries snap to those cues.
 ///
 /// The audio is two real Arabic recordings concatenated: the CC0 Common Voice
-/// clip and the CC BY 4.0 MASC clip that the Phase 8 WER test uses. Whisper
+/// clip that the Phase 8 WER test uses and a second CC0 Common Voice clip with
+/// a different voice from the same benchmark set. Whisper
 /// large-v3-turbo (whisper.cpp) transcribes the joined audio. Its word times
 /// are grouped into cues by pauses (gap above 400 ms). Those cues are fed to
 /// `CameraSwitchService.detectSpeakers` as the transcript. Nothing is faked:
@@ -52,7 +53,7 @@ String get _skipReason {
 const String _clipAUrl =
     'https://raw.githubusercontent.com/abedbanna/Sygma-ASR-Arabic/main/test_audio/benchmark_samples/common_voice/common_voice_ar_27141077.mp3';
 const String _clipBUrl =
-    'https://raw.githubusercontent.com/abedbanna/Sygma-ASR-Arabic/main/test_audio/benchmark_samples/masc/v_Ma1Vf_wDs_76.52.wav';
+    'https://raw.githubusercontent.com/abedbanna/Sygma-ASR-Arabic/main/test_audio/benchmark_samples/common_voice/common_voice_ar_19644854.mp3';
 
 Future<void> _download(String url, String dest) async {
   final client = HttpClient();
@@ -147,11 +148,11 @@ void main() {
           'WHISPER_MODEL: $_whisperModel (${File(_whisperModel!).lengthSync()} bytes)',
         );
         final fileA = p.join(tempDir.path, 'clip_a.mp3');
-        final fileB = p.join(tempDir.path, 'clip_b.wav');
+        final fileB = p.join(tempDir.path, 'clip_b.mp3');
         await _download(_clipAUrl, fileA);
         await _download(_clipBUrl, fileB);
         print(
-          'CLIPS: A(CC0 Common Voice)=${File(fileA).lengthSync()} B (CC BY 4.0 MASC)=${File(fileB).lengthSync()} bytes',
+          'CLIPS: A(CC0 Common Voice)=${File(fileA).lengthSync()} B (CC0 Common Voice)=${File(fileB).lengthSync()} bytes',
         );
         final wavA = p.join(tempDir.path, 'a16k.wav');
         final wavB = p.join(tempDir.path, 'b16k.wav');

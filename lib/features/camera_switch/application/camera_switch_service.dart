@@ -176,9 +176,9 @@ class CameraSwitchService {
   /// farthest-first k-means. Adjacent frames with the same cluster become a
   /// turn, short turns are merged into a neighbour, and speaker ids are
   /// numbered by first appearance. When [transcript] is not empty, each cue
-  /// gets the cluster nearest to its mean feature vector and the cuts are
-  /// placed on the cue boundaries. This is a measured feature-based
-  /// segmentation, not a trained diarization model.
+  /// gets the cluster nearest to its mean feature vector (speech frames only)
+  /// and the cuts are placed on the cue boundaries. This is a measured
+  /// feature-based segmentation, not a trained diarization model.
   ///
   /// Returns an empty list when no audio could be decoded.
   Future<List<SpeakerSegment>> detectSpeakers(
@@ -311,6 +311,7 @@ class CameraSwitchService {
       ];
     }
 
+    final activeMask = [for (final label in frameLabels) label >= 0];
     // Quiet frames inherit the nearest earlier active speaker (or the next).
     var lastKnown = frameLabels.firstWhere((l) => l >= 0, orElse: () => 0);
     for (var f = 0; f < frameCount; f++) {
@@ -337,6 +338,7 @@ class CameraSwitchService {
         centroids,
         durationMs,
         minShotMs,
+        activeMask,
       );
     }
 
@@ -885,6 +887,7 @@ class CameraSwitchService {
     List<List<double>> centroids,
     double durationMs,
     int minShotMs,
+    List<bool> activeMask,
   ) {
     final spans = [...transcript]
       ..sort((a, b) => a.startMs.compareTo(b.startMs));
@@ -899,11 +902,22 @@ class CameraSwitchService {
           .clamp(startFrame + 1, frameLabels.length);
       final sums = List<double>.filled(features.first.length, 0);
       var count = 0;
+      // Average only frames that carry speech. Silent frames pull the mean
+      // towards zero and can push two different voices onto the same centroid.
       for (var f = startFrame; f < endFrame && f < features.length; f++) {
+        if (f < activeMask.length && !activeMask[f]) continue;
         for (var d = 0; d < sums.length; d++) {
           sums[d] += features[f][d];
         }
         count++;
+      }
+      if (count == 0) {
+        for (var f = startFrame; f < endFrame && f < features.length; f++) {
+          for (var d = 0; d < sums.length; d++) {
+            sums[d] += features[f][d];
+          }
+          count++;
+        }
       }
       int label;
       if (count == 0) {
