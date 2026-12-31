@@ -29,6 +29,7 @@ import 'package:zeron_ai_video_studio/features/projects/domain/media_source.dart
 import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
 import 'package:zeron_ai_video_studio/l10n_masks/mask_localizations.dart';
+import 'package:zeron_ai_video_studio/l10n_quality/quality_localizations.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
 /// The editing workspace: preview player on top, multi-track timeline below.
@@ -427,6 +428,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 tooltip: MaskLocalizations.of(context).masksOpen,
                 onPressed: () => context.push(AppRoutes.masksFor(widget.projectId)),
                 icon: const Icon(Symbols.blur_on_rounded),
+              ),
+              IconButton(
+                key: const ValueKey('editorOpenQuality'),
+                tooltip: QualityLocalizations.of(context).qualityOpen,
+                onPressed: () => context.push(AppRoutes.qualityFor(widget.projectId)),
+                icon: const Icon(Symbols.palette_rounded),
               ),
               IconButton(
                 key: const ValueKey('editorOpenAiDirector'),
@@ -1202,6 +1209,7 @@ class _AddTextDialogState extends State<_AddTextDialog> {
 
   @override
   Widget build(BuildContext context) {
+
     final l10n = widget.l10n;
     return AlertDialog(
       title: Text(l10n.editorAddTextTitle),
