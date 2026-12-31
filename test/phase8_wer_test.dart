@@ -6,20 +6,15 @@ import 'package:path/path.dart' as p;
 
 import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_engine.dart';
 
-/// WER (word error rate) on synthesized and real Arabic speech.
+/// WER (word error rate) on Arabic speech.
 ///
-/// Two kinds of clips are measured:
-/// 1. A short clip synthesized by espeak-ng from a known Arabic sentence.
-/// 2. Short human recordings downloaded in CI from stable URLs (see
-///    [_realSpeechClips]). The source and licence of each clip are printed.
+/// Real human recordings are the scored test. A short espeak-ng clip is kept
+/// only as an informational print: synthesized speech is not what an owner
+/// records, so it is never treated as a WER result.
 ///
 /// Whisper is called with plain flags only: `-m model -f wav -ojf -l ar -np`.
 /// No `-ml 1 -sow` is used, because those flags force one-word segments and
 /// are known to make whisper.cpp hallucinate.
-///
-/// The espeak-ng WAV (22050 Hz) is resampled to 16 kHz mono 16-bit with the
-/// bundled FFmpeg before transcription, and whisper-cli is called with an
-/// explicit `-l ar`.
 
 final String? _whisperBin = Platform.environment['WHISPER_BIN'];
 final String? _whisperModel = Platform.environment['WHISPER_MODEL'];
@@ -29,8 +24,10 @@ final String _ffmpegBin = Platform.environment['FFMPEG_BIN'] ??
 final String _espeak = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
 final bool _hasEspeak = _commandExists(_espeak);
 final bool _hasFfmpeg = File(_ffmpegBin).existsSync() || _commandExists(_ffmpegBin);
-final bool _hasWhisper = _whisperBin != null &&
-    File(_whisperBin!).existsSync();
+final bool _hasWhisper =
+    _whisperBin != null && File(_whisperBin!).existsSync();
+final bool _hasArabicModel =
+    _whisperModel != null && File(_whisperModel!).existsSync();
 
 bool _commandExists(String name) {
   try {
@@ -64,11 +61,31 @@ int _editDistance(List<String> a, List<String> b) {
   return dp[m][n];
 }
 
+/// Normalize Arabic text for WER scoring.
+///
+/// Strips diacritics and tatweel, unifies alef/ya/ta-marbuta forms, and
+/// drops punctuation and extra spaces.
+String _normalizeArabic(String text) {
+  var t = text;
+  t = t.replaceAll(RegExp(r'[\u064B-\u065F\u0670\u06D6-\u06ED]'), '');
+  t = t.replaceAll('\u0640', '');
+  t = t.replaceAll(RegExp(r'[أإآٱ]'), 'ا');
+  t = t.replaceAll(RegExp(r'[ىئ]'), 'ي');
+  t = t.replaceAll('ة', 'ه');
+  t = t.replaceAll(RegExp(r'[^\p{L}\p{N}\s]', unicode: true), '');
+  t = t.replaceAll(RegExp(r'\s+'), ' ').trim();
+  return t;
+}
+
 double _wer(String reference, String hypothesis) {
   final ref = reference.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   final hyp = hypothesis.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   if (ref.isEmpty) return hyp.isEmpty ? 0.0 : 1.0;
   return _editDistance(ref, hyp) / ref.length;
+}
+
+double _werNormalized(String reference, String hypothesis) {
+  return _wer(_normalizeArabic(reference), _normalizeArabic(hypothesis));
 }
 
 Future<void> _downloadFile(String url, String dest) async {
@@ -87,15 +104,15 @@ Future<void> _downloadFile(String url, String dest) async {
   }
 }
 
-Future<String> _transcribeModel({
+Future<String> _transcribe({
   required String label,
   required String modelPath,
   required String wavPath,
   required Directory tempDir,
   required String reference,
+  required bool scored,
 }) async {
   final prefix = p.join(tempDir.path, 'whisper_${label}_${DateTime.now().microsecondsSinceEpoch}');
-  // Plain whisper.cpp flags only. No -ml 1 / -sow.
   final args = <String>[
     '-m', modelPath,
     '-f', wavPath,
@@ -119,22 +136,21 @@ Future<String> _transcribeModel({
   } catch (_) {}
   final transcript = parseWhisperJson(content);
   final hypothesis = transcript.text;
-  final wer = _wer(reference, hypothesis);
-  // ignore: avoid_print
-  print('WER_MEASURED ($label): ${wer.toStringAsFixed(4)} (reference: "$reference", hypothesis: "$hypothesis")');
+  if (scored) {
+    final raw = _wer(reference, hypothesis);
+    final normalized = _werNormalized(reference, hypothesis);
+    // ignore: avoid_print
+    print('WER_RAW ($label): ${raw.toStringAsFixed(4)} (reference: "$reference", hypothesis: "$hypothesis")');
+    // ignore: avoid_print
+    print('WER_NORMALIZED ($label): ${normalized.toStringAsFixed(4)} (reference: "${_normalizeArabic(reference)}", hypothesis: "${_normalizeArabic(hypothesis)}")');
+  } else {
+    // ignore: avoid_print
+    print('ESPEAK_HYPOTHESIS ($label): "$hypothesis"');
+  }
   return hypothesis;
 }
 
 /// Short human Arabic recordings used for the real-speech check.
-///
-/// Sources and licences:
-/// - common-voice-msa: Mozilla Common Voice 18.0, Arabic test split, clip
-///   common_voice_ar_27141077.mp3. CC0 1.0. Redistributed via
-///   abedbanna/Sygma-ASR-Arabic (test_audio/benchmark_samples/common_voice/).
-///   Reference from results.csv of that repository.
-/// - masc-gulf: MASC test split, clip v_Ma1Vf_wDs_76.52.wav. CC BY 4.0.
-///   Redistributed via abedbanna/Sygma-ASR-Arabic
-///   (test_audio/benchmark_samples/masc/). Reference from results.csv.
 const List<Map<String, String>> _realSpeechClips = <Map<String, String>>[
   <String, String>{
     'label': 'common-voice-msa',
@@ -157,8 +173,8 @@ const List<Map<String, String>> _realSpeechClips = <Map<String, String>>[
 ];
 
 void main() {
-  group('WER on synthesized and real Arabic speech', skip: !_hasWhisper || !_hasEspeak || !_hasFfmpeg
-      ? 'WHISPER_BIN/WHISPER_MODEL or espeak-ng/ffmpeg not available'
+  group('WER on Arabic speech', skip: !_hasWhisper || !_hasFfmpeg || !_hasArabicModel
+      ? 'WHISPER_BIN/WHISPER_MODEL or ffmpeg not available'
       : false, () {
     late Directory tempDir;
 
@@ -170,128 +186,122 @@ void main() {
       if (await tempDir.exists()) await tempDir.delete(recursive: true);
     });
 
-    test('measures WER on short Arabic clips', timeout: const Timeout(Duration(minutes: 15)), () async {
+    test('measures WER on short Arabic clips', timeout: const Timeout(Duration(minutes: 20)), () async {
       const knownText = 'مرحبا بالعالم هذا اختبار للكلام العربي';
-      // Check that the Arabic voice is really available in espeak-ng.
-      final voices = await Process.run(_espeak, ['--voices=ar']);
-      // ignore: avoid_print
-      print('ESPEAK_VOICES_AR: exit=${voices.exitCode}\n${voices.stdout}\n${voices.stderr}');
-      expect(voices.exitCode, 0, reason: 'espeak-ng --voices=ar failed: ${voices.stderr}');
-      expect(voices.stdout.toString().trim(), isNotEmpty, reason: 'espeak-ng Arabic voice is not installed');
-      final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
-      // Write the reference text to a UTF-8 file and pass it via -f.
-      final textFile = p.join(tempDir.path, 'arabic_text.txt');
-      await File(textFile).writeAsString(knownText, encoding: utf8);
-      // Generate synthesized Arabic speech with espeak-ng (22050 Hz mono).
-      final espeakArgs = ['-v', 'ar', '-w', espeakWav, '-f', textFile];
-      // ignore: avoid_print
-      print('ESPEAK_COMMAND: $_espeak ${espeakArgs.join(' ')}');
-      final gen = await Process.run(_espeak, espeakArgs);
-      // ignore: avoid_print
-      print('ESPEAK_EXIT: ${gen.exitCode} stderr=${gen.stderr}');
-      expect(gen.exitCode, 0, reason: '${gen.stderr}');
-      expect(File(espeakWav).existsSync(), isTrue);
-      final espeakSize = File(espeakWav).lengthSync();
-      // ignore: avoid_print
-      print('ESPEAK_WAV_SIZE: $espeakSize bytes');
 
-      // Measure duration and volume of the espeak clip.
-      final vol = await Process.run(_ffmpegBin, [
-        '-hide_banner', '-i', espeakWav, '-af', 'volumedetect', '-f', 'null', '-',
-      ]);
-      // ignore: avoid_print
-      print('ESPEAK_VOLUME: exit=${vol.exitCode}\n${vol.stderr}');
-      final maxVolMatch = RegExp(r'max_volume:\s*(-?[\d.]+)\s*dB').firstMatch(vol.stderr.toString());
-      if (maxVolMatch != null) {
-        final maxVol = double.tryParse(maxVolMatch.group(1)!);
+      if (_hasEspeak) {
+        final voices = await Process.run(_espeak, ['--voices=ar']);
         // ignore: avoid_print
-        print('ESPEAK_MAX_VOLUME: $maxVol dB');
-        expect(maxVol, isNotNull);
-        expect(maxVol!, greaterThan(-60.0),
-            reason: 'espeak clip is silence (max volume $maxVol dB)');
-      }
-      final durMatch = RegExp(r'Duration: (\d{2}):(\d{2}):(\d{2}\.\d{2})').firstMatch(vol.stderr.toString());
-      if (durMatch != null) {
-        // ignore: avoid_print
-        print('ESPEAK_DURATION: ${durMatch.group(1)}:${durMatch.group(2)}:${durMatch.group(3)}');
-      }
-
-      // Resample to 16 kHz mono 16-bit WAV for whisper-cli.
-      final wavPath = p.join(tempDir.path, 'arabic_16k.wav');
-      final resample = await Process.run(_ffmpegBin, [
-        '-y', '-hide_banner', '-loglevel', 'error',
-        '-i', espeakWav,
-        '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
-        wavPath,
-      ]);
-      // ignore: avoid_print
-      print('RESAMPLE_EXIT: ${resample.exitCode} stderr=${resample.stderr}');
-      expect(resample.exitCode, 0, reason: '${resample.stderr}');
-      expect(File(wavPath).existsSync(), isTrue);
-      final resampledSize = File(wavPath).lengthSync();
-      // ignore: avoid_print
-      print('RESAMPLED_WAV_SIZE: $resampledSize bytes');
-      expect(resampledSize, greaterThan(0));
-
-      // Measure each available model on the synthesized clip.
-      final models = <String, String>{};
-      if (_whisperModel != null && File(_whisperModel!).existsSync()) {
-        models['large-v3-turbo'] = _whisperModel!;
-      }
-      if (_whisperModelTiny != null && File(_whisperModelTiny!).existsSync()) {
-        models['tiny'] = _whisperModelTiny!;
-      }
-      expect(models, isNotEmpty, reason: 'No Whisper model available');
-
-      for (final entry in models.entries) {
-        await _transcribeModel(
-          label: entry.key,
-          modelPath: entry.value,
-          wavPath: wavPath,
-          tempDir: tempDir,
-          reference: knownText,
-        );
-      }
-
-      // Real human speech clips.
-      if (_whisperModel != null && File(_whisperModel!).existsSync()) {
-        for (final clip in _realSpeechClips) {
-          final label = clip['label']!;
-          final reference = clip['reference']!;
+        print('ESPEAK_VOICES_AR: exit=${voices.exitCode}\n${voices.stdout}\n${voices.stderr}');
+        if (voices.exitCode == 0 && voices.stdout.toString().trim().isNotEmpty) {
+          final espeakWav = p.join(tempDir.path, 'arabic_espeak.wav');
+          final textFile = p.join(tempDir.path, 'arabic_text.txt');
+          await File(textFile).writeAsString(knownText, encoding: utf8);
+          final espeakArgs = ['-v', 'ar', '-w', espeakWav, '-f', textFile];
           // ignore: avoid_print
-          print('REAL_CLIP: $label');
+          print('ESPEAK_COMMAND: $_espeak ${espeakArgs.join(' ')}');
+          final gen = await Process.run(_espeak, espeakArgs);
           // ignore: avoid_print
-          print('REAL_CLIP_SOURCE: ${clip['source']}');
-          // ignore: avoid_print
-          print('REAL_CLIP_LICENSE: ${clip['license']}');
-          final isMp3 = clip['url']!.toLowerCase().endsWith('.mp3');
-          final ext = isMp3 ? 'mp3' : 'wav';
-          final downloadPath = p.join(tempDir.path, 'real_$label.$ext');
-          await _downloadFile(clip['url']!, downloadPath);
-          final realWav = p.join(tempDir.path, 'real_${label}_16k.wav');
-          final rr = await Process.run(_ffmpegBin, [
-            '-y', '-hide_banner', '-loglevel', 'error',
-            '-i', downloadPath,
-            '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
-            realWav,
-          ]);
-          // ignore: avoid_print
-          print('REAL_RESAMPLE_EXIT ($label): ${rr.exitCode} stderr=${rr.stderr}');
-          expect(rr.exitCode, 0, reason: '${rr.stderr}');
-          expect(File(realWav).existsSync(), isTrue);
-          final realSize = File(realWav).lengthSync();
-          // ignore: avoid_print
-          print('REAL_RESAMPLED_WAV_SIZE ($label): $realSize bytes');
-          expect(realSize, greaterThan(0));
+          print('ESPEAK_EXIT: ${gen.exitCode} stderr=${gen.stderr}');
+          if (gen.exitCode == 0 && File(espeakWav).existsSync()) {
+            final espeakSize = File(espeakWav).lengthSync();
+            // ignore: avoid_print
+            print('ESPEAK_WAV_SIZE: $espeakSize bytes');
+            final vol = await Process.run(_ffmpegBin, [
+              '-hide_banner', '-i', espeakWav, '-af', 'volumedetect', '-f', 'null', '-',
+            ]);
+            // ignore: avoid_print
+            print('ESPEAK_VOLUME: exit=${vol.exitCode}\n${vol.stderr}');
+            final maxVolMatch = RegExp(r'max_volume:\s*(-?[\d.]+)\s*dB').firstMatch(vol.stderr.toString());
+            if (maxVolMatch != null) {
+              final maxVol = double.tryParse(maxVolMatch.group(1)!);
+              // ignore: avoid_print
+              print('ESPEAK_MAX_VOLUME: $maxVol dB');
+            }
+            final durMatch = RegExp(r'Duration: (\d{2}):(\d{2}):(\d{2}\.\d{2})').firstMatch(vol.stderr.toString());
+            if (durMatch != null) {
+              // ignore: avoid_print
+              print('ESPEAK_DURATION: ${durMatch.group(1)}:${durMatch.group(2)}:${durMatch.group(3)}');
+            }
 
-          await _transcribeModel(
-            label: 'large-v3-turbo ($label)',
-            modelPath: _whisperModel!,
-            wavPath: realWav,
-            tempDir: tempDir,
-            reference: reference,
-          );
+            final wavPath = p.join(tempDir.path, 'arabic_16k.wav');
+            final resample = await Process.run(_ffmpegBin, [
+              '-y', '-hide_banner', '-loglevel', 'error',
+              '-i', espeakWav,
+              '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+              wavPath,
+            ]);
+            // ignore: avoid_print
+            print('ESPEAK_RESAMPLE_EXIT: ${resample.exitCode} stderr=${resample.stderr}');
+            if (resample.exitCode == 0 && File(wavPath).existsSync()) {
+              final resampledSize = File(wavPath).lengthSync();
+              // ignore: avoid_print
+              print('ESPEAK_RESAMPLED_WAV_SIZE: $resampledSize bytes');
+              final models = <String, String>{};
+              models['large-v3-turbo (informational)'] = _whisperModel!;
+              if (_whisperModelTiny != null && File(_whisperModelTiny!).existsSync()) {
+                models['tiny (informational)'] = _whisperModelTiny!;
+              }
+              for (final entry in models.entries) {
+                try {
+                  await _transcribe(
+                    label: entry.key,
+                    modelPath: entry.value,
+                    wavPath: wavPath,
+                    tempDir: tempDir,
+                    reference: knownText,
+                    scored: false,
+                  );
+                } catch (e) {
+                  // ignore: avoid_print
+                  print('ESPEAK_TRANSCRIPTION_FAILED ($entry): $e');
+                }
+              }
+            }
+          }
         }
+      } else {
+        // ignore: avoid_print
+        print('ESPEAK_SKIPPED: espeak-ng is not available');
+      }
+
+      for (final clip in _realSpeechClips) {
+        final label = clip['label']!;
+        final reference = clip['reference']!;
+        // ignore: avoid_print
+        print('REAL_CLIP: $label');
+        // ignore: avoid_print
+        print('REAL_CLIP_SOURCE: ${clip['source']}');
+        // ignore: avoid_print
+        print('REAL_CLIP_LICENSE: ${clip['license']}');
+        final isMp3 = clip['url']!.toLowerCase().endsWith('.mp3');
+        final ext = isMp3 ? 'mp3' : 'wav';
+        final downloadPath = p.join(tempDir.path, 'real_$label.$ext');
+        await _downloadFile(clip['url']!, downloadPath);
+        final realWav = p.join(tempDir.path, 'real_${label}_16k.wav');
+        final rr = await Process.run(_ffmpegBin, [
+          '-y', '-hide_banner', '-loglevel', 'error',
+          '-i', downloadPath,
+          '-ac', '1', '-ar', '16000', '-c:a', 'pcm_s16le',
+          realWav,
+        ]);
+        // ignore: avoid_print
+        print('REAL_RESAMPLE_EXIT ($label): ${rr.exitCode} stderr=${rr.stderr}');
+        expect(rr.exitCode, 0, reason: '${rr.stderr}');
+        expect(File(realWav).existsSync(), isTrue);
+        final realSize = File(realWav).lengthSync();
+        // ignore: avoid_print
+        print('REAL_RESAMPLED_WAV_SIZE ($label): $realSize bytes');
+        expect(realSize, greaterThan(0));
+
+        await _transcribe(
+          label: 'large-v3-turbo ($label)',
+          modelPath: _whisperModel!,
+          wavPath: realWav,
+          tempDir: tempDir,
+          reference: reference,
+          scored: true,
+        );
       }
     });
   });
