@@ -22,7 +22,7 @@ Real human clips (scored):
 Informational only (not scored): espeak-ng synthesized Arabic ("مرحبا بالعالم هذا اختبار للكلام العربي") transcribed as "اشتركوا في القناة" (large-v3-turbo) / "بابي الادم..." (tiny); WER ~1.0. Synthesized speech is not usable, so it is excluded from scoring.
 
 ### What was really tested (local Linux VM)
-- `flutter analyze` — clean except two unused-helper warnings in scene_services.dart.
+- `flutter analyze` — no issues found.
 - `flutter test test/phase8_speech_analysis_test.dart` — 8 tests pass.
 - `flutter test test/phase8_arabic_burnin_test.dart` — 1 test passes (real FFmpeg Arabic burn-in).
 - `flutter test test/phase8_ui_widgets_test.dart` — 2 tests pass.
