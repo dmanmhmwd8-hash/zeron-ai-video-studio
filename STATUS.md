@@ -12,7 +12,7 @@
 - WER measurement on real human Arabic speech via Whisper (large-v3-turbo q5_0), with Arabic normalization (strip diacritics/tatweel, unify alef/ya/ta-marbuta, drop punctuation and extra spaces). Both raw and normalized WER are reported for the same clips.
 - espeak-ng synthesized clip is informational only; synthesized speech was not usable (Whisper hallucinated "اشتركوا في القناة" on the espeak output instead of the reference), so it is never presented as a WER result.
 
-### Measured WER (CI, windows-latest, commit b1ad4406)
+### Measured WER (CI, windows-latest, run 52941692377, commit 516f25cc)
 Model: Whisper `ggml-large-v3-turbo-q5_0.bin` (large-v3-turbo q5_0), language `ar`, plain flags `-m model -f wav -ojf -l ar -np`. Default model downloaded in-app on request.
 
 Real human clips (scored):
@@ -31,8 +31,15 @@ Informational only (not scored): espeak-ng synthesized Arabic ("مرحبا با�
 
 ### What was NOT tested / not verified
 - No hand-run of the GUI on Windows by me; only automated tests and CI.
-- WER normalization numbers above were computed from the CI hypothesis text; the test now prints WER_NORMALIZED for confirmation on the next CI run.
+- WER numbers above confirmed from CI run 52941692377 (WER_NORMALIZED printed by the test).
 - MADLAD-400 translation stays disabled by default behind the provider interface.
+
+## CI (final, December 31, 2026)
+
+Both branches green with the portable and installer artifacts.
+
+- main: run https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52941540840, commit 62f6d73361242212735a5de6bee9cb78a01612dd. Portable 146,385,720 bytes; installer 97,453,501 bytes.
+- windows-desktop: run https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52941692377, commit 516f25ccd3df6e8a583f85ff252106b94618339f. Portable 146,385,104 bytes; installer 97,457,446 bytes.
 
 ## Phase 9 — Scenes, shots, shorts, tracking and vertical
 
