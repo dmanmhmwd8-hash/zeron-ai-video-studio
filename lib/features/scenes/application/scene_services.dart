@@ -334,8 +334,27 @@ Future<List<double>> trackSubjectX(
 String _videoEncoder(String ffmpegPath) {
   final result = Process.runSync(ffmpegPath, ['-hide_banner', '-encoders']);
   final text = '${result.stdout}\n${result.stderr}';
-  if (text.contains('h264_nvenc')) return 'h264_nvenc';
-  return 'libx264';
+  if (!text.contains('h264_nvenc')) return 'libx264';
+  // Confirm NVENC actually works at runtime; some FFmpeg builds list the
+  // encoder but cannot load the CUDA driver (no GPU / missing nvcuda.dll).
+  final probe = Process.runSync(ffmpegPath, [
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'color=c=black:s=64x64:r=1',
+    '-t',
+    '0.1',
+    '-c:v',
+    'h264_nvenc',
+    '-f',
+    'null',
+    '-',
+  ]);
+  if (probe.exitCode != 0) return 'libx264';
+  return 'h264_nvenc';
 }
 
 Future<List<ShortReel>> exportShorts({
