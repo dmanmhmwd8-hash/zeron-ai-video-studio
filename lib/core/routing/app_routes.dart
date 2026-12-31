@@ -24,14 +24,14 @@ abstract final class AppRoutes {
   // Phase 5 — registered.
   static const String subtitles = '/projects/:id/subtitles';
 
+  // Phase 9 — registered.
+  static const String scenes = '/projects/:id/scenes';
+  static const String shorts = '/projects/:id/shorts';
+
   // Phase 6 — registered.
   static const String audio = '/projects/:id/audio';
   static const String effects = '/projects/:id/effects';
   static const String aiTools = '/projects/:id/ai-tools';
-
-  // Phase 9 — registered.
-  static const String scenes = '/projects/:id/scenes';
-  static const String shorts = '/projects/:id/shorts';
 
   static String project(String projectId) => '/projects/$projectId';
   static String projectMediaImport(String projectId) => '/projects/$projectId/media';
@@ -47,9 +47,9 @@ abstract final class AppRoutes {
   static String aiToolsFor(String projectId) => '/projects/$projectId/ai-tools';
   static String effectsFor(String projectId) => '/projects/$projectId/effects';
   static String audioFor(String projectId) => '/projects/$projectId/audio';
+  static String subtitlesFor(String projectId) => '/projects/$projectId/subtitles';
   static String scenesFor(String projectId) => '/projects/$projectId/scenes';
   static String shortsFor(String projectId) => '/projects/$projectId/shorts';
-  static String subtitlesFor(String projectId) => '/projects/$projectId/subtitles';
   static String colorGradingFor(String projectId) => '/projects/$projectId/color';
   static String exportFor(String projectId) => '/projects/$projectId/export';
 }

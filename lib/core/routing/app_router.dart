@@ -17,8 +17,6 @@ import 'package:zeron_ai_video_studio/features/studio/presentation/studio_screen
 import 'package:zeron_ai_video_studio/features/scenes/presentation/scenes_screen.dart';
 import 'package:zeron_ai_video_studio/features/scenes/presentation/shorts_screen.dart';
 
-/// Builds the app router. Phase 1 and Phase 2 routes are registered; see
-/// [AppRoutes] for the later-phase paths.
 GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
   return GoRouter(
     initialLocation: initialLocation,
@@ -43,8 +41,6 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
         path: AppRoutes.settings,
         builder: (context, state) => const SettingsScreen(),
       ),
-      // Literal segment before the ':id' pattern so `/projects/new` never
-      // resolves to a project called "new".
       GoRoute(
         path: AppRoutes.newProject,
         builder: (context, state) => const NewProjectScreen(),
@@ -78,16 +74,16 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
         builder: (context, state) => EffectsStudioScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
+        path: AppRoutes.aiTools,
+        builder: (context, state) => GenerativeStudioScreen(projectId: state.pathParameters['id']!),
+      ),
+      GoRoute(
         path: AppRoutes.scenes,
         builder: (context, state) => ScenesScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.shorts,
         builder: (context, state) => ShortsScreen(projectId: state.pathParameters['id']!),
-      ),
-      GoRoute(
-        path: AppRoutes.aiTools,
-        builder: (context, state) => GenerativeStudioScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.projectDetail,
