@@ -1,11 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/foundation.dart';
 
 import 'package:zeron_ai_video_studio/app.dart';
 import 'package:zeron_ai_video_studio/core/routing/app_routes.dart';
-import 'package:zeron_ai_video_studio/features/projects/domain/app_settings.dart';
+import 'package:zeron_ai_video_studio/features/projects/domain/aspect_ratio.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
-import 'package:zeron_ai_video_studio/features/projects/domain/project_repository.dart' show ProjectRepository;
+import 'package:zeron_ai_video_studio/features/projects/domain/resolution.dart';
+import 'package:zeron_ai_video_studio/features/settings/domain/app_settings.dart';
+
 import 'support/editor_fakes.dart';
 
 Project _project(String id) {
