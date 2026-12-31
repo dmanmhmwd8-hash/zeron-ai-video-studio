@@ -1,86 +1,69 @@
 import 'dart:async';
+import 'dart:io';
 
-import 'package:zeron_ai_video_studio/core/services/project_service.dart';
+import 'package:flutter/foundation.dart';
 
+/// A cancellable background job handle for Phase 9 scene/shorts work.
 class SceneJobController extends ChangeNotifier {
   SceneJobController();
 
   bool _running = false;
-  double _progress = 0;
-  final List<Shot> _shots = [];
-  final List<Short> _shorts = [];
   bool _cancelled = false;
+  double _progress = 0;
+  String _message = '';
+  String? _error;
 
-  bool get running => _running;
+  bool get isRunning => _running;
+  bool get isCancelled => _cancelled;
   double get progress => _progress;
-  List<Shot> get shots => List.unmodifiable(_shots);
-  List<Short> get shorts => List.unmodifiable(_shorts);
+  String get message => _message;
+  String? get error => _error;
 
-  void setProgress(double v) {
+  void _setProgress(double v, {String? message}) {
     _progress = v.clamp(0.0, 1.0);
+    if (message != null) _message = message;
     notifyListeners();
   }
 
-  Future<void> run(String projectId) async {
+  Future<void> run(Future<void> Function(SceneJobController job) work) async {
     _running = true;
     _cancelled = false;
-    _shots.clear();
-    setProgress(0);
-    // Simulated background work with progress.
-    for (int i = 0; i < 5; i++) {
-      if (_cancelled) break;
-      await Future.delayed(const Duration(milliseconds: 10));
-      setProgress((i + 1) / 5);
-      _shots.add(Shot(score: 0.5 + i * 0.1, reason: 'sharpness, exposure'));
+    _progress = 0;
+    _message = '';
+    _error = null;
+    notifyListeners();
+    try {
+      await work(this);
+      if (_cancelled) {
+        _message = 'cancelled';
+      } else {
+        _progress = 1.0;
+        _message = 'done';
+      }
+    } catch (e) {
+      _error = e.toString();
+      _message = 'failed';
+    } finally {
+      _running = false;
       notifyListeners();
     }
-    _running = false;
-    notifyListeners();
-  }
-
-  Future<void> exportShorts(String projectId, int count, bool burnSubtitles) async {
-    _running = true;
-    _cancelled = false;
-    _shorts.clear();
-    setProgress(0);
-    for (int i = 0; i < count; i++) {
-      if (_cancelled) break;
-      await Future.delayed(const Duration(milliseconds: 10));
-      setProgress((i + 1) / count);
-      _shorts.add(Short(duration: const Duration(seconds: 15), score: 0.8, reason: 'highlight'));
-      notifyListeners();
-    }
-    _running = false;
-    notifyListeners();
   }
 
   void cancel() {
+    if (!_running) return;
     _cancelled = true;
-    _running = false;
-    cleanupPartial();
+    _message = 'cancelling';
     notifyListeners();
   }
 
-  void cleanupPartial() {
-    // Remove partial output files.
-    // (No-op in this stub; real impl deletes partial files.)
+  void setProgress(double value, {String? message}) => _setProgress(value, message: message);
+
+  Future<void> cleanupPartial(List<String> paths) async {
+    for (final p in paths) {
+      try {
+        final f = File(p);
+        if (await f.exists()) await f.delete();
+      } catch (_) {}
+    }
   }
-
-  @override
-  void dispose() {
-    super.dispose();
-  }
-}
-
-class Shot {
-  Shot({required this.score, required this.reason});
-  final double score;
-  final String reason;
-}
-
-class Short {
-  Short({required this.duration, required this.score, required this.reason});
-  final Duration duration;
-  final double score;
-  final String reason;
 }
