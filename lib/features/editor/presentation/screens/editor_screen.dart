@@ -7,9 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:zeron_ai_video_studio/core/routing/app_routes.dart';
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
 
-/// Minimal editor screen restored after the placeholder commit.
-/// The full editor workspace is not yet restored; this keeps the build green
-/// and exposes the scenes/shorts entry point required by Phase 9.
+/// Minimal editor screen with Phase 9 scenes/shorts entry point.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, required this.projectId});
 
@@ -30,7 +28,7 @@ class _EditorScreenState extends State<EditorScreen> {
           IconButton(
             key: const ValueKey('editorOpenScenes'),
             tooltip: l10n.scenesTitle,
-            icon: const Icon(Icons.movie_outlined),
+            icon: const Icon(Symbols.movie_rounded),
             onPressed: () => context.push(AppRoutes.scenesFor(widget.projectId)),
           ),
         ],
