@@ -1,3 +1,5 @@
+// ignore_for_file: avoid_print
+
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -12,53 +14,138 @@ final String _ffprobeBin = Platform.isWindows ? 'ffprobe.exe' : 'ffprobe';
 final String _ffmpegPath = '$_ffmpegDir/$_ffmpegBin';
 final String _ffprobePath = '$_ffmpegDir/$_ffprobeBin';
 
-Future<String> _makeMultiShotVideo(Directory dir) async {
-  final a = p.join(dir.path, 'a.mp4');
-  final b = p.join(dir.path, 'b.mp4');
-  final c = p.join(dir.path, 'c.mp4');
-  final list = p.join(dir.path, 'list.txt');
-  final out = p.join(dir.path, 'multi.mp4');
-  for (final entry in [
-    (a, 'red'),
-    (b, 'blue'),
-    (c, 'green'),
-  ]) {
-    await Process.run(_ffmpegPath, [
+/// Expected cut positions of the generated clip, in milliseconds.
+const List<int> _expectedCutsMs = [2000, 4000];
+
+/// Allowed distance between a detected cut and the real cut.
+const int _cutToleranceMs = 250;
+
+Future<void> _run(String executable, List<String> args) async {
+  final result = await Process.run(executable, args);
+  if (result.exitCode != 0) {
+    throw StateError('$executable failed (${result.exitCode}): ${result.stderr}');
+  }
+}
+
+Future<String?> _which(String name) async {
+  try {
+    final result = await Process.run(Platform.isWindows ? 'where' : 'which', [name]);
+    if (result.exitCode == 0) {
+      final first = result.stdout.toString().trim().split(RegExp(r'\r?\n')).first.trim();
+      if (first.isNotEmpty && File(first).existsSync()) return first;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/// Generates a 6 s clip with three visually different 2 s shots
+/// (red, blue, green) and a spoken espeak-ng sentence in every shot.
+/// Throws when espeak-ng is not installed: the test never falls back to a
+/// stub or a sine tone.
+Future<String> _makeMultiShotSpeechVideo(Directory dir) async {
+  final espeak = await _which(Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng');
+  if (espeak == null) {
+    throw StateError(
+      'espeak-ng is required to generate the speech segment. '
+      'Install it (CI does) and rerun the Phase 9 test.',
+    );
+  }
+  const shots = [
+    ('red', 'scene one is red and the speaker talks here'),
+    ('blue', 'scene two is blue and the speaker keeps talking'),
+    ('green', 'scene three is green and the speaker finishes'),
+  ];
+  final segments = <String>[];
+  for (var i = 0; i < shots.length; i++) {
+    final (color, text) = shots[i];
+    final wav = p.join(dir.path, 'speech_$i.wav');
+    await _run(espeak, ['-w', wav, text]);
+    if (!File(wav).existsSync() || File(wav).lengthSync() == 0) {
+      throw StateError('espeak-ng did not write speech audio: $wav');
+    }
+    final seg = p.join(dir.path, 'shot_$i.mp4');
+    await _run(_ffmpegPath, [
       '-y',
+      '-hide_banner',
+      '-loglevel',
+      'error',
       '-f',
       'lavfi',
       '-i',
-      'color=c=${entry.$2}:s=320x240:r=25',
+      'color=c=$color:s=320x240:r=25:d=2',
+      '-i',
+      wav,
+      '-filter_complex',
+      '[1:a]apad=whole_dur=2[a]',
+      '-map',
+      '0:v',
+      '-map',
+      '[a]',
       '-t',
-      '1',
+      '2',
       '-c:v',
       'libx264',
+      '-preset',
+      'veryfast',
       '-pix_fmt',
       'yuv420p',
-      '-an',
-      entry.$1,
+      '-c:a',
+      'aac',
+      '-b:a',
+      '128k',
+      '-ar',
+      '48000',
+      '-ac',
+      '2',
+      seg,
     ]);
+    segments.add(seg);
   }
-  await File(list).writeAsString('file \'a.mp4\'\nfile \'b.mp4\'\nfile \'c.mp4\'\n');
-  await Process.run(_ffmpegPath, [
+  final out = p.join(dir.path, 'multi_shot_speech.mp4');
+  await _run(_ffmpegPath, [
     '-y',
-    '-f',
-    'concat',
-    '-safe',
-    '0',
+    '-hide_banner',
+    '-loglevel',
+    'error',
     '-i',
-    list,
-    '-c',
-    'copy',
+    segments[0],
+    '-i',
+    segments[1],
+    '-i',
+    segments[2],
+    '-filter_complex',
+    '[0:v][0:a][1:v][1:a][2:v][2:a]concat=n=3:v=1:a=1[v][a]',
+    '-map',
+    '[v]',
+    '-map',
+    '[a]',
+    '-c:v',
+    'libx264',
+    '-preset',
+    'veryfast',
+    '-pix_fmt',
+    'yuv420p',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '128k',
+    '-movflags',
+    '+faststart',
     out,
   ]);
+  if (!File(out).existsSync() || File(out).lengthSync() == 0) {
+    throw StateError('multi-shot clip was not created: $out');
+  }
   return out;
 }
 
 Future<String> _makeMovingBoxVideo(Directory dir) async {
   final out = p.join(dir.path, 'moving.mp4');
-  await Process.run(_ffmpegPath, [
+  await _run(_ffmpegPath, [
     '-y',
+    '-hide_banner',
+    '-loglevel',
+    'error',
     '-f',
     'lavfi',
     '-i',
@@ -67,60 +154,14 @@ Future<String> _makeMovingBoxVideo(Directory dir) async {
     "format=gray,geq=lum='if(between(X,T*80,T*80+40)*between(Y,100,140),255,0)'",
     '-c:v',
     'libx264',
+    '-preset',
+    'veryfast',
     '-pix_fmt',
     'yuv420p',
     '-an',
     out,
   ]);
   return out;
-}
-
-Future<String> _makeAudioVideo(Directory dir) async {
-  final out = p.join(dir.path, 'audio.mp4');
-  final espeak = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
-  final espeakPath = await _which(espeak);
-  String audioInput;
-  if (espeakPath != null) {
-    final wav = p.join(dir.path, 'speech.wav');
-    await Process.run(espeakPath, ['-w', wav, 'hello world scene one']);
-    audioInput = wav;
-    print('MEASURED audio: generated speech with espeak-ng at $wav');
-  } else {
-    audioInput = 'sine=frequency=440:duration=2';
-    print('MEASURED audio: espeak-ng not available, using sine tone fallback');
-  }
-  final args = <String>[
-    '-y', '-f', 'lavfi', '-i', 'color=c=blue:s=320x240:r=25:d=2',
-  ];
-  if (espeakPath != null) {
-    args.addAll(['-i', audioInput]);
-  } else {
-    args.addAll(['-f', 'lavfi', '-i', audioInput]);
-  }
-  args.addAll([
-    '-shortest',
-    '-c:v', 'libx264',
-    '-pix_fmt', 'yuv420p',
-    '-c:a', 'aac',
-    '-b:a', '128k',
-    out,
-  ]);
-  final result = await Process.run(_ffmpegPath, args);
-  if (result.exitCode != 0) {
-    throw StateError('makeAudioVideo failed: ${result.stderr}');
-  }
-  return out;
-}
-
-Future<String?> _which(String name) async {
-  try {
-    final r = await Process.run(Platform.isWindows ? 'where' : 'which', [name]);
-    if (r.exitCode == 0) {
-      final first = r.stdout.toString().trim().split(RegExp(r'\r?\n')).first.trim();
-      if (first.isNotEmpty && File(first).existsSync()) return first;
-    }
-  } catch (_) {}
-  return null;
 }
 
 Future<(int, int, int)> _probeVideo(String path) async {
@@ -136,6 +177,9 @@ Future<(int, int, int)> _probeVideo(String path) async {
     path,
   ]);
   final parts = result.stdout.toString().trim().split('x');
+  if (parts.length != 2) {
+    throw StateError('ffprobe video failed: ${result.stderr}');
+  }
   final w = int.parse(parts[0]);
   final h = int.parse(parts[1]);
   final audio = await Process.run(_ffprobePath, [
@@ -149,8 +193,13 @@ Future<(int, int, int)> _probeVideo(String path) async {
     'csv=p=0',
     path,
   ]);
-  final audioCount = audio.stdout.toString().trim().isEmpty ? 0 : audio.stdout.toString().trim().split('\n').length;
-  return (w, h, audioCount);
+  final audioLines = audio.stdout
+      .toString()
+      .trim()
+      .split(RegExp(r'\r?\n'))
+      .where((line) => line.trim().isNotEmpty)
+      .length;
+  return (w, h, audioLines);
 }
 
 Future<int> _probeDurationMs(String path) async {
@@ -167,6 +216,24 @@ Future<int> _probeDurationMs(String path) async {
   return (seconds * 1000).round();
 }
 
+Future<void> _expectCleanDecode(String path, String label) async {
+  final decode = await Process.run(_ffmpegPath, [
+    '-v',
+    'error',
+    '-i',
+    path,
+    '-f',
+    'null',
+    '-',
+  ]);
+  print(
+    'MEASURED $label decode: exitCode=${decode.exitCode}, '
+    'stderr="${decode.stderr.toString().trim()}"',
+  );
+  expect(decode.exitCode, 0);
+  expect(decode.stderr.toString().trim(), isEmpty);
+}
+
 void main() {
   late Directory tempDir;
 
@@ -181,19 +248,76 @@ void main() {
   });
 
   group('Phase 9 scenes', () {
-    test('detects multiple scenes on a generated multi-shot clip', () async {
-      final video = await _makeMultiShotVideo(tempDir);
+    test('real FFmpeg scene detection finds the cuts of a multi-shot speech clip', () async {
+      final video = await _makeMultiShotSpeechVideo(tempDir);
       final cuts = await detectSceneCuts(video, ffmpegPath: _ffmpegPath);
       final scenes = await detectScenes(video, ffmpegPath: _ffmpegPath);
-      print('MEASURED scene cuts: ${cuts.map((c) => c.timeMs).toList()} (scores ${cuts.map((c) => c.score.toStringAsFixed(2)).toList()})');
-      print('MEASURED scenes: ${scenes.map((s) => '${s.startMs}-${s.endMs}').toList()} count=${scenes.length}');
-      expect(scenes.length, greaterThanOrEqualTo(2));
-      expect(scenes.length, lessThanOrEqualTo(4));
+      print(
+        'MEASURED scene cuts: ${cuts.map((c) => c.timeMs).toList()} '
+        '(scores ${cuts.map((c) => c.score.toStringAsFixed(2)).toList()})',
+      );
+      print(
+        'MEASURED scenes: ${scenes.map((s) => '${s.startMs}-${s.endMs}').toList()} '
+        'count=${scenes.length}',
+      );
+      expect(
+        cuts.length,
+        _expectedCutsMs.length,
+        reason: 'expected ${_expectedCutsMs.length} cuts at $_expectedCutsMs ms, '
+            'got ${cuts.map((c) => c.timeMs).toList()}',
+      );
+      for (var i = 0; i < _expectedCutsMs.length; i++) {
+        final delta = (cuts[i].timeMs - _expectedCutsMs[i]).abs();
+        print(
+          'MEASURED cut ${i + 1}: detected=${cuts[i].timeMs} ms, '
+          'expected=${_expectedCutsMs[i]} ms, delta=$delta ms, '
+          'tolerance=$_cutToleranceMs ms',
+        );
+        expect(
+          delta,
+          lessThanOrEqualTo(_cutToleranceMs),
+          reason: 'cut ${i + 1} at ${cuts[i].timeMs} ms is more than '
+              '$_cutToleranceMs ms away from ${_expectedCutsMs[i]} ms',
+        );
+      }
+      expect(scenes.length, _expectedCutsMs.length + 1);
       expect(scenes.first.startMs, 0);
-      expect(scenes.any((s) => (s.startMs - 1000).abs() <= 200), isTrue,
-          reason: 'expected a cut near 1000ms, got ${scenes.map((s) => s.startMs).toList()}');
-      expect(scenes.any((s) => (s.startMs - 2000).abs() <= 200), isTrue,
-          reason: 'expected a cut near 2000ms, got ${scenes.map((s) => s.startMs).toList()}');
+      for (var i = 0; i < _expectedCutsMs.length; i++) {
+        expect(
+          (scenes[i + 1].startMs - _expectedCutsMs[i]).abs(),
+          lessThanOrEqualTo(_cutToleranceMs),
+        );
+      }
+    });
+
+    test('real 9:16 shorts export verifies with ffprobe and a clean decode', () async {
+      final video = await _makeMultiShotSpeechVideo(tempDir);
+      final outDir = p.join(tempDir.path, 'shorts');
+      final reels = await exportShorts(
+        inputPath: video,
+        outputDir: outDir,
+        ffmpegPath: _ffmpegPath,
+        count: 1,
+        shortDurationMs: 1500,
+      );
+      expect(reels, hasLength(1));
+      final reel = reels.first;
+      expect(File(reel.path).existsSync(), isTrue);
+      final size = File(reel.path).lengthSync();
+      expect(size, greaterThan(0));
+      final (w, h, audioCount) = await _probeVideo(reel.path);
+      final duration = await _probeDurationMs(reel.path);
+      print(
+        'MEASURED short: size=$size bytes, ${w}x$h, audioStreams=$audioCount, '
+        'durationMs=$duration, reason=${reel.reason}',
+      );
+      expect(w, 1080);
+      expect(h, 1920);
+      expect(audioCount, greaterThan(0));
+      expect(duration, greaterThan(1200));
+      expect(duration, lessThan(1900));
+      expect(reel.reason, contains('scene'));
+      await _expectCleanDecode(reel.path, 'short');
     });
 
     test('best-shot ranking is deterministic', () {
@@ -210,8 +334,11 @@ void main() {
 
     test('frame analysis produces finite shot metrics', () async {
       final framePath = p.join(tempDir.path, 'frame.jpg');
-      await Process.run(_ffmpegPath, [
+      await _run(_ffmpegPath, [
         '-y',
+        '-hide_banner',
+        '-loglevel',
+        'error',
         '-f',
         'lavfi',
         '-i',
@@ -234,74 +361,6 @@ void main() {
       final minPos = positions.reduce((a, b) => a < b ? a : b);
       final maxPos = positions.reduce((a, b) => a > b ? a : b);
       expect(maxPos - minPos, greaterThan(0.1));
-    });
-
-    test('exports real vertical shorts', () async {
-      const input = 'test/fixtures/sample_video.mp4';
-      final outDir = p.join(tempDir.path, 'shorts');
-      final reels = await exportShorts(
-        inputPath: input,
-        outputDir: outDir,
-        ffmpegPath: _ffmpegPath,
-        count: 1,
-        shortDurationMs: 500,
-      );
-      expect(reels, hasLength(1));
-      final reel = reels.first;
-      expect(File(reel.path).existsSync(), isTrue);
-      final size = File(reel.path).lengthSync();
-      expect(size, greaterThan(0));
-      final (w, h, audioCount) = await _probeVideo(reel.path);
-      print('MEASURED short: size=$size bytes, ${w}x$h, audioStreams=$audioCount, durationMs=${await _probeDurationMs(reel.path)}, path=${reel.path}');
-      expect(w, 1080);
-      expect(h, 1920);
-      expect(audioCount, greaterThan(0));
-      final duration = await _probeDurationMs(reel.path);
-      expect(duration, greaterThan(200));
-      expect(duration, lessThan(1200));
-      final decode = await Process.run(_ffmpegPath, [
-        '-v', 'error',
-        '-i', reel.path,
-        '-f', 'null',
-        '-',
-      ]);
-      print('MEASURED decode: exitCode=${decode.exitCode}, stderr="${decode.stderr.toString().trim()}"');
-      expect(decode.exitCode, 0);
-      expect(decode.stderr.toString().trim(), isEmpty);
-      expect(reel.reason, contains('scene'));
-    });
-
-    test('exports shorts on a clip with an audio stream and decodes cleanly', () async {
-      final video = await _makeAudioVideo(tempDir);
-      final outDir = p.join(tempDir.path, 'shorts_audio');
-      final reels = await exportShorts(
-        inputPath: video,
-        outputDir: outDir,
-        ffmpegPath: _ffmpegPath,
-        count: 1,
-        shortDurationMs: 500,
-      );
-      expect(reels, hasLength(1));
-      final reel = reels.first;
-      expect(File(reel.path).existsSync(), isTrue);
-      final size = File(reel.path).lengthSync();
-      expect(size, greaterThan(0));
-      final (w, h, audioCount) = await _probeVideo(reel.path);
-      print('MEASURED audio-short: size=$size bytes, ${w}x$h, audioStreams=$audioCount, durationMs=${await _probeDurationMs(reel.path)}');
-      expect(w, 1080);
-      expect(h, 1920);
-      expect(audioCount, greaterThan(0));
-      final duration = await _probeDurationMs(reel.path);
-      expect(duration, greaterThan(200));
-      final decode = await Process.run(_ffmpegPath, [
-        '-v', 'error',
-        '-i', reel.path,
-        '-f', 'null',
-        '-',
-      ]);
-      print('MEASURED audio-short decode: exitCode=${decode.exitCode}, stderr="${decode.stderr.toString().trim()}"');
-      expect(decode.exitCode, 0);
-      expect(decode.stderr.toString().trim(), isEmpty);
     });
   });
 }
