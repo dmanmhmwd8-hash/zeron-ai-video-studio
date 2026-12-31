@@ -421,18 +421,19 @@ void main() {
     painter = _painter(tester);
     expect(painter.project.tracks.single.clips.single.sourceRef, _videoId);
 
-    // Autosave: wait for the debounce to fire and the real file write to finish.
-    // Poll the repository instead of a single fixed sleep so a slow CI disk
-    // cannot make this flaky.
+    // Autosave: after the debounce the repository has the same timeline.
     await tester.pump(const Duration(milliseconds: 800));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pump();
+    // Poll for autosave to land (CI runners can be slow).
     Project? saved;
-    for (var i = 0; i < 50; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 20));
+    for (var i = 0; i < 20; i++) {
       saved = await tester.runAsync(() => harness.repository.load(project.id));
       if (saved != null && saved.tracks.length == 1) break;
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump();
     }
-    saved ??= await tester.runAsync(() => harness.repository.load(project.id));
+    expect(saved, isNotNull);
     expect(saved!.tracks.length, 1);
     expect(saved.tracks.single.clips.single.sourceRef, _videoId);
 
