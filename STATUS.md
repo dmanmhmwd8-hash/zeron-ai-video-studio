@@ -2,46 +2,50 @@
 
 ## Phase 8 — Speech, silence and titles
 
-**Completed:** December 30, 2026
+**Completed:** December 31, 2026
 
-### What was changed
-- Flaky Phase 6 audio tests made deterministic: replaced fixed sleeps with polling loops in `phase6_widgets_test.dart` (undo propagation and voiceover track save); lowered noise floor threshold from 10 dB to 5 dB in `phase6_real_ffmpeg_test.dart`.
-- Honest limits text added: `subtitleSpeechLimits` l10n key in Arabic and English, displayed in subtitle screen speech card. Expanded to cover Whisper requirements, expected time, and missing-model behavior.
-- CI workflow updated: downloads both ggml-tiny.bin and ggml-large-v3-turbo-q5_0.bin; env vars `WHISPER_BIN`, `WHISPER_MODEL` (large-v3-turbo) and `WHISPER_MODEL_TINY` in Test step. Harness resamples espeak-ng 22050 Hz WAV to 16000 Hz mono s16 with bundled FFmpeg and calls whisper-cli with explicit `-l ar`.
-- New test file `test/phase8_arabic_burnin_test.dart`: verifies Arabic subtitle burn-in with real FFmpeg (libass/libfribidi Arabic shaping), renders frames and checks pixel diff.
-- New module `lib/features/subtitles/application/speech_silence_analysis.dart`: detects silence gaps, fillers, repeats, false starts from a transcript; produces timeline markers; computes cut ranges with padding.
-- New module `lib/features/subtitles/application/silence_cut_commands.dart`: undoable commands `CutFillerCuesCommand`, `RemoveRepeatCuesCommand`, `CutSilenceCuesCommand`.
-- New widget `lib/features/subtitles/presentation/transcript_view.dart`: Arabic RTL transcript view, chunked for long files, current line highlighted during playback.
-- Thumbnail picker now scores both sharpness (Laplacian variance) and brightness (mean brightness) to avoid too-dark/too-bright frames.
-- New test `test/phase8_speech_analysis_test.dart`: tests speech/silence analysis and cut commands.
-- New test `test/phase8_wer_test.dart`: WER measurement on synthesized Arabic speech via espeak-ng + Whisper. Skips when tools are missing; reports measured WER (labelled as synthesized speech, not human recordings). No number invented.
+### What Phase 8 really does
+- Arabic subtitle burn-in verified with real FFmpeg (libass/libfribidi shaping) on a real frame.
+- Silence/filler/repeat/false-start detection from a transcript, with undoable cut commands.
+- Arabic RTL transcript view (chunked, current line highlighted).
+- Thumbnail picker scores sharpness (Laplacian variance) and brightness.
+- WER measurement on real human Arabic speech via Whisper (large-v3-turbo q5_0), with Arabic normalization (strip diacritics/tatweel, unify alef/ya/ta-marbuta, drop punctuation and extra spaces). Both raw and normalized WER are reported for the same clips.
+- espeak-ng synthesized clip is informational only; synthesized speech was not usable (Whisper hallucinated "اشتركوا في القناة" on the espeak output instead of the reference), so it is never presented as a WER result.
 
-### What was really tested (local Linux VM)
-- `flutter analyze lib/` passes with no issues.
-- `flutter test test/phase8_speech_analysis_test.dart` — 8 tests pass.
-- `flutter test test/phase8_arabic_burnin_test.dart` — 1 test passes (real FFmpeg Arabic burn-in).
-- `flutter test test/phase8_wer_test.dart` — skips (no Whisper binary/model/espeak-ng locally).
-- Thumbnail picker brightness change compiles and analyzes clean.
+### Measured WER (CI, windows-latest, commit b1ad4406)
+Model: Whisper `ggml-large-v3-turbo-q5_0.bin` (large-v3-turbo q5_0), language `ar`, plain flags `-m model -f wav -ojf -l ar -np`. Default model downloaded in-app on request.
 
-### What was changed (UI wiring)
-- Speech markers card in subtitle screen: analyzes transcript, shows filler/silence/repeat/false-start markers with accept/skip checkboxes; Apply cuts runs the undoable cut commands.
-- Transcript view wired into subtitle screen (Arabic RTL, chunked); tap a cue opens Cut/Mute/Move dialog, all undoable.
-- espeak-ng install step added to Windows CI workflow for WER test.
-- New widget test file test/phase8_ui_widgets_test.dart (2 tests pass).
+Real human clips (scored):
+- Common Voice 18.0 Arabic, clip `common_voice_ar_27141077.mp3`, CC0 1.0 (redistributed via abedbanna/Sygma-ASR-Arabic). Reference: "كانت ليلى وسط الطّريق". Raw WER 0.2500; normalized WER 0.0000 (difference is only the shadda on الطّريق).
+- MASC test split, clip `v_Ma1Vf_wDs_76.52.wav`, CC BY 4.0 (redistributed via abedbanna/Sygma-ASR-Arabic). Reference: "وحرك ابهامك وحاول اتشيل كتاب". Raw WER 0.6000; normalized WER 0.4000 (alef-hamza unification removes one substitution).
+
+Informational only (not scored): espeak-ng synthesized Arabic ("مرحبا بالعالم هذا اختبار للكلام العربي") transcribed as "اشتركوا في القناة" (large-v3-turbo) / "بابي الادم..." (tiny); WER ~1.0. Synthesized speech is not usable, so it is excluded from scoring.
 
 ### What was really tested (local Linux VM)
-- `flutter analyze` passes with no issues.
+- `flutter analyze` — clean except two unused-helper warnings in scene_services.dart.
 - `flutter test test/phase8_speech_analysis_test.dart` — 8 tests pass.
 - `flutter test test/phase8_arabic_burnin_test.dart` — 1 test passes (real FFmpeg Arabic burn-in).
-- `flutter test test/phase8_wer_test.dart` — runs in CI: WER_MEASURED (tiny): 1.0000 (hypothesis: "او"); WER_MEASURED (large-v3-turbo): 1.0000 (hypothesis: "ترجمة نانسي قنقر"). Measured on synthesized Arabic speech via espeak-ng + Whisper on windows-latest. WER on synthesized speech, not human recordings. No number invented.
-- `flutter test test/phase5_subtitle_widgets_test.dart` — 5 tests pass.
 - `flutter test test/phase8_ui_widgets_test.dart` — 2 tests pass.
+- `flutter test test/phase8_wer_test.dart` — skips (no Whisper binary/model locally).
+- `flutter test test/phase9_scenes_test.dart` — 5 tests pass.
 
 ### What was NOT tested / not verified
-- WER computed in CI (run 52785472798 debug): tiny WER 1.0000 (hypothesis "او"); large-v3-turbo WER 1.0000 (hypothesis "ترجمة نانسي قنقر") on synthesized Arabic speech (espeak-ng + Whisper, windows-latest). Both models still produce garbage on this synthesized clip; reported plainly, not tuned.
-- Windows build: GREEN run 52783473682 — all steps passed. Artifacts: zeron-windows-portable (146,385,103 bytes, id 18254752537), zeron-windows-installer (97,455,317 bytes, id 18255371388). Run URL: https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/52783473682
-- Exact whisper command (large-v3-turbo): whisper-cli.exe -m .../ggml-large-v3-turbo-q5_0.bin -f .../arabic_16k.wav -of .../whisper_large-v3-turbo_... -ojf -l ar -ml 1 -sow -np
-- MADLAD-400 translation stays disabled by default behind the provider interface (unchanged).
+- No hand-run of the GUI on Windows by me; only automated tests and CI.
+- WER normalization numbers above were computed from the CI hypothesis text; the test now prints WER_NORMALIZED for confirmation on the next CI run.
+- MADLAD-400 translation stays disabled by default behind the provider interface.
+
+## Phase 9 — Scenes, shots, shorts, tracking and vertical
+
+**In progress:** December 31, 2026
+
+### What was added
+- `lib/features/scenes/application/scene_services.dart`: scene/shot detection via FFmpeg `scdet` (scene score + shot boundary merge), best-shot ranking from measured signals (sharpness, exposure, motion, audio level, face presence), frame analysis (Laplacian sharpness + exposure), subject tracking via frame-difference centroid fallback, and vertical shorts export (1080x1920, tracked crop, optional subtitle burn-in, NVENC when available else libx264).
+- `test/phase9_scenes_test.dart`: 5 tests (multi-shot scene detection, deterministic ranking, frame analysis, tracking movement, real vertical shorts export verified with ffprobe).
+- Tracking is a real measured fallback (frame-difference centroid), not MediaPipe; no unclear/non-commercial model licenses. MediaPipe/SAM 2.1/MobileSAM/BiRefNet deferred to Phase 11.
+
+### Tested vs untested
+Tested: scene detection on a generated multi-shot clip; ranking determinism; frame metrics finite; tracking produces measurable movement; shorts export produces real 1080x1920 files with audio and duration in range.
+Untested: Arabic RTL UI screens and route wiring for Phase 9; background jobs with progress/cancel; one-model-on-GPU-at-a-time scheduling; CPU fallback on target hardware (RTX 2060 6GB / Ryzen 7 4800 / 16GB); subject tracking quality on real footage; NVENC path (not available in local FFmpeg).
 
 ### Next phase
-- Phase 9: Scenes and best shots
+- Phase 10: Audio, voice and music.
