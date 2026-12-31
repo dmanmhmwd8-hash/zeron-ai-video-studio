@@ -18,6 +18,7 @@ import 'package:zeron_ai_video_studio/features/scenes/presentation/scenes_screen
 import 'package:zeron_ai_video_studio/features/scenes/presentation/shorts_screen.dart';
 import 'package:zeron_ai_video_studio/features/camera_switch/presentation/camera_switch_screen.dart';
 import 'package:zeron_ai_video_studio/features/masks/presentation/masks_screen.dart';
+import 'package:zeron_ai_video_studio/features/quality/presentation/quality_screen.dart';
 
 GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
   return GoRouter(
@@ -106,6 +107,11 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
         path: AppRoutes.masks,
         builder: (context, state) =>
             MasksScreen(projectId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.quality,
+        builder: (context, state) =>
+            QualityScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.projectDetail,

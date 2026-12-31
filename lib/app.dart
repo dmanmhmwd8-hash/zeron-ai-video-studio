@@ -25,6 +25,7 @@ import 'package:zeron_ai_video_studio/features/subtitles/engines/whisper_cpp_eng
 import 'package:zeron_ai_video_studio/render/export_job_manager.dart';
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
 import 'package:zeron_ai_video_studio/l10n_masks/mask_localizations.dart';
+import 'package:zeron_ai_video_studio/l10n_quality/quality_localizations.dart';
 
 /// Provides the [AppDependencies] to the widget tree and starts the app.
 class ZeronAppScope extends StatelessWidget {
@@ -111,6 +112,7 @@ class _ZeronAppState extends State<ZeronApp> {
       localizationsDelegates: [
         ...AppLocalizations.localizationsDelegates,
         MaskLocalizations.delegate,
+        QualityLocalizations.delegate,
       ],
       routerConfig: _router,
     );
