@@ -15,12 +15,14 @@ import 'package:zeron_ai_video_studio/core/theme/app_tokens.dart';
 import 'package:zeron_ai_video_studio/core/widgets/app_widgets.dart';
 import 'package:zeron_ai_video_studio/engines/engine_types.dart';
 import 'package:zeron_ai_video_studio/engines/impl/proxy_service.dart';
-import 'package:zeron_ai_video_studio/features/editor/presentation/screens/editor_screen.dart';
+import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
 
-// Minimal editor with scenes entry point for Phase 9.
+/// Full editor screen with Phase 9 scenes/shorts entry point.
 class EditorScreen extends StatefulWidget {
   const EditorScreen({super.key, required this.projectId});
+
   final String projectId;
+
   @override
   State<EditorScreen> createState() => _EditorScreenState();
 }
