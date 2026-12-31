@@ -167,15 +167,42 @@ Project _project() => Project.fromDraft(
   now: DateTime(2026, 1, 1),
 ).copyWith(mediaSources: const [], tracks: const []);
 
-String _espeak() {
+Future<String> _espeak() async {
   final local = Platform.environment['ZERON_ESPEAK'];
   if (local != null && File(local).existsSync()) return local;
-  for (final c in ['espeak-ng', 'espeak-ng.exe']) {
-    final r = Process.runSync('which', [c]);
-    final path = r.stdout.toString().trim();
-    if (r.exitCode == 0 && path.isNotEmpty) return path;
+  final name = Platform.isWindows ? 'espeak-ng.exe' : 'espeak-ng';
+  try {
+    final r = await Process.run(Platform.isWindows ? 'where' : 'which', [name]);
+    if (r.exitCode == 0) {
+      final lines = r.stdout.toString().trim().split(RegExp(r'\r?\n'));
+      final first = lines.isEmpty ? '' : lines.first.trim();
+      if (first.isNotEmpty && File(first).existsSync()) return first;
+    }
+  } catch (_) {}
+  if (Platform.isWindows) {
+    const known = r'C:\Program Files\eSpeak NG\espeak-ng.exe';
+    if (File(known).existsSync()) return known;
   }
-  return 'espeak-ng';
+  throw StateError(
+    'espeak-ng is required to generate speech audio for the Phase 12 audio tests. '
+    'Install it (CI does) and rerun.',
+  );
+}
+
+/// Writes [wav] with espeak-ng. Tries the Arabic voice, then the default voice.
+Future<void> _makeSpeech(String espeak, String wav) async {
+  Future<bool> attempt(List<String> args) async {
+    try {
+      final r = await Process.run(espeak, args);
+      return r.exitCode == 0 && File(wav).existsSync() && File(wav).lengthSync() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  if (await attempt(['-v', 'ar', '-s', '140', '-w', wav, 'مرحبا بكم في استوديو الفيديو'])) return;
+  if (await attempt(['-s', '140', '-w', wav, 'Welcome to the video studio'])) return;
+  throw StateError('espeak-ng could not write speech audio: $wav');
 }
 
 void main() {
@@ -511,11 +538,8 @@ void main() {
 
     test('audio denoise and voice isolation improve measured noise-only floor and SNR', () async {
       final voice = p.join(tempDir.path, 'voice.wav');
-      final espeak = _espeak();
-      final spoken = await Process.run(espeak, ['-v', 'ar', '-s', '140', '-w', voice, 'مرحبا بكم في استوديو الفيديو']);
-      if (spoken.exitCode != 0) {
-        await _run(espeak, ['-v', 'en', '-s', '140', '-w', voice, 'Welcome to the video studio']);
-      }
+      final espeak = await _espeak();
+      await _makeSpeech(espeak, voice);
       // Hiss + voice (600 ms hiss-only, then voice over hiss) for afftdn.
       final hissMix = p.join(tempDir.path, 'hiss_mix.wav');
       await _run(_ffmpegBin, [
@@ -579,11 +603,8 @@ void main() {
 
     test('balance hits the target LUFS and applies voice/music gains', () async {
       final voice = p.join(tempDir.path, 'b_voice.wav');
-      final espeak = _espeak();
-      final spoken = await Process.run(espeak, ['-v', 'ar', '-s', '140', '-w', voice, 'مرحبا بكم في استوديو الفيديو']);
-      if (spoken.exitCode != 0) {
-        await _run(espeak, ['-v', 'en', '-s', '140', '-w', voice, 'Welcome to the video studio']);
-      }
+      final espeak = await _espeak();
+      await _makeSpeech(espeak, voice);
       final music = p.join(tempDir.path, 'music.wav');
       await _run(_ffmpegBin, [
         '-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi',
