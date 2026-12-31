@@ -7,6 +7,7 @@ Future<(bool, String)> _runFfmpeg({
   required List<String> args,
   required String outputPath,
   int totalMs = 0,
+  String? workingDirectory,
   void Function(double progress)? onProgress,
   bool Function()? isCancelled,
 }) async {
@@ -23,7 +24,7 @@ Future<(bool, String)> _runFfmpeg({
   final outFile = File(outputPath);
   if (await outFile.exists()) await outFile.delete();
   await outFile.parent.create(recursive: true);
-  final process = await Process.start(ffmpegPath, full);
+  final process = await Process.start(ffmpegPath, full, workingDirectory: workingDirectory);
   final err = StringBuffer();
   var cancelled = false;
   final errDone = process.stderr.transform(utf8.decoder).listen(err.write).asFuture<void>();
@@ -424,10 +425,14 @@ Future<bool> exportStabilized({
   final c = cropFraction.clamp(0.0, 0.15);
   final tempDir = await Directory.systemTemp.createTemp('zeron_stab_');
   final trf = p.join(tempDir.path, 'transforms.trf');
+  // Pass relative file names with the working directory set to the temp
+  // directory: a Windows path with a drive colon breaks the filter syntax.
+  const trfName = 'transforms.trf';
   try {
     final pass1 = await _runFfmpeg(
       ffmpegPath: ffmpegPath,
       outputPath: p.join(tempDir.path, 'detect.mp4'),
+      workingDirectory: tempDir.path,
       isCancelled: isCancelled,
       totalMs: probe.durationMs,
       onProgress: (v) => onProgress?.call(v * 0.3),
@@ -436,10 +441,10 @@ Future<bool> exportStabilized({
         inputPath,
         '-an',
         '-vf',
-        'vidstabdetect=shakiness=6:accuracy=9:result=$trf',
+        'vidstabdetect=shakiness=6:accuracy=9:result=$trfName',
         '-f',
         'null',
-        p.join(tempDir.path, 'detect.mp4'),
+        p.join(tempDir.path, 'detect.log'),
       ],
     );
     if (!File(trf).existsSync()) {
@@ -447,11 +452,12 @@ Future<bool> exportStabilized({
     }
     final scaleW = (probe.width / (1 - 2 * c)).ceil();
     final scaleH = (probe.height / (1 - 2 * c)).ceil();
-    final vf = 'vidstabtransform=input=$trf:smoothing=${smoothing.toStringAsFixed(2)}:optzoom=1,'
+    final vf = 'vidstabtransform=input=$trfName:smoothing=${smoothing.toStringAsFixed(2)}:optzoom=1,'
         'scale=$scaleW:$scaleH:flags=lanczos,crop=${probe.width}:${probe.height}';
     final (ok, _) = await _runFfmpeg(
       ffmpegPath: ffmpegPath,
       outputPath: outputPath,
+      workingDirectory: tempDir.path,
       totalMs: probe.durationMs,
       onProgress: (v) => onProgress?.call(0.3 + v * 0.7),
       isCancelled: isCancelled,
