@@ -17,6 +17,7 @@ import 'package:zeron_ai_video_studio/features/studio/presentation/studio_screen
 import 'package:zeron_ai_video_studio/features/scenes/presentation/scenes_screen.dart';
 import 'package:zeron_ai_video_studio/features/scenes/presentation/shorts_screen.dart';
 import 'package:zeron_ai_video_studio/features/camera_switch/presentation/camera_switch_screen.dart';
+import 'package:zeron_ai_video_studio/features/masks/presentation/masks_screen.dart';
 
 GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
   return GoRouter(
@@ -48,51 +49,68 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
       ),
       GoRoute(
         path: AppRoutes.projectMedia,
-        builder: (context, state) => MediaImportScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            MediaImportScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.editorWorkspace,
-        builder: (context, state) => EditorScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            EditorScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.export,
-        builder: (context, state) => ExportScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ExportScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.subtitles,
-        builder: (context, state) => SubtitleScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            SubtitleScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.aiDirector,
-        builder: (context, state) => AiDirectorScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            AiDirectorScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.audio,
-        builder: (context, state) => AudioStudioScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            AudioStudioScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.effects,
-        builder: (context, state) => EffectsStudioScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            EffectsStudioScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.aiTools,
-        builder: (context, state) => GenerativeStudioScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            GenerativeStudioScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.scenes,
-        builder: (context, state) => ScenesScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ScenesScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.shorts,
-        builder: (context, state) => ShortsScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ShortsScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.cameraSwitch,
-        builder: (context, state) => CameraSwitchScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            CameraSwitchScreen(projectId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.masks,
+        builder: (context, state) =>
+            MasksScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.projectDetail,
-        builder: (context, state) => ProjectDetailScreen(projectId: state.pathParameters['id']!),
+        builder: (context, state) =>
+            ProjectDetailScreen(projectId: state.pathParameters['id']!),
       ),
     ],
   );

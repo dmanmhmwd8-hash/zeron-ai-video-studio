@@ -1,0 +1,49 @@
+{
+  "@@locale": "en",
+  "editMasks": "Edit masks",
+  "masksTitle": "Masks & privacy",
+  "masksOpen": "Masks",
+  "masksMode": "Operation",
+  "masksModeErase": "Object erase",
+  "masksModeBackground": "Remove background",
+  "masksModeFaceBlur": "Face blur",
+  "masksModeMagicMask": "Magic mask (track)",
+  "masksRectX": "X %",
+  "masksRectY": "Y %",
+  "masksRectW": "Width %",
+  "masksRectH": "Height %",
+  "masksStartMs": "Start (ms)",
+  "masksEndMs": "End (ms)",
+  "masksReferenceMs": "Reference frame time (ms)",
+  "masksTrack": "Track mask",
+  "masksDetectFaces": "Detect faces",
+  "masksApply": "Apply to timeline",
+  "masksApplied": "Mask applied to the timeline.",
+  "masksExport": "Export",
+  "masksExported": "Export finished.",
+  "masksCancel": "Cancel",
+  "masksRunning": "Working…",
+  "masksUndo": "Undo",
+  "masksRedo": "Redo",
+  "masksNoMedia": "Add at least one video to the project first.",
+  "masksError": "The mask operation failed.",
+  "masksClassicalNote": "No machine-learning model is used: colour tracking, temporal fill from a reference frame, border-colour background removal, and skin-colour face detection. Results are good on simple backgrounds and a static camera, and weaker on complex backgrounds and camera motion.",
+  "masksMissingModel": "No machine-learning model is installed for this operation; the local classical path is used.",
+  "masksKeyframes": "Mask keyframes",
+  "masksFacesFound": "Faces found: {count}",
+  "@masksFacesFound": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "masksTrackedFrames": "Tracked frames: {count}",
+  "@masksTrackedFrames": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  }
+}

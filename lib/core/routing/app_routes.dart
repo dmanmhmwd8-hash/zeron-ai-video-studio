@@ -31,29 +31,40 @@ abstract final class AppRoutes {
   // Phase 10 — registered.
   static const String cameraSwitch = '/projects/:id/camera-switch';
 
+  // Phase 11 — registered.
+  static const String masks = '/projects/:id/masks';
+
   // Phase 6 — registered.
   static const String audio = '/projects/:id/audio';
   static const String effects = '/projects/:id/effects';
   static const String aiTools = '/projects/:id/ai-tools';
 
   static String project(String projectId) => '/projects/$projectId';
-  static String projectMediaImport(String projectId) => '/projects/$projectId/media';
+  static String projectMediaImport(String projectId) =>
+      '/projects/$projectId/media';
 
   // Later phases — defined, not registered.
   static const String timelineEditor = '/projects/:id/timeline';
   static const String aiDirector = '/projects/:id/ai-director';
   static const String colorGrading = '/projects/:id/color';
 
-  static String editorWorkspaceFor(String projectId) => '/projects/$projectId/editor';
-  static String timelineEditorFor(String projectId) => '/projects/$projectId/timeline';
-  static String aiDirectorFor(String projectId) => '/projects/$projectId/ai-director';
+  static String editorWorkspaceFor(String projectId) =>
+      '/projects/$projectId/editor';
+  static String timelineEditorFor(String projectId) =>
+      '/projects/$projectId/timeline';
+  static String aiDirectorFor(String projectId) =>
+      '/projects/$projectId/ai-director';
   static String aiToolsFor(String projectId) => '/projects/$projectId/ai-tools';
   static String effectsFor(String projectId) => '/projects/$projectId/effects';
   static String audioFor(String projectId) => '/projects/$projectId/audio';
-  static String subtitlesFor(String projectId) => '/projects/$projectId/subtitles';
+  static String subtitlesFor(String projectId) =>
+      '/projects/$projectId/subtitles';
   static String scenesFor(String projectId) => '/projects/$projectId/scenes';
   static String shortsFor(String projectId) => '/projects/$projectId/shorts';
-  static String cameraSwitchFor(String projectId) => '/projects/$projectId/camera-switch';
-  static String colorGradingFor(String projectId) => '/projects/$projectId/color';
+  static String cameraSwitchFor(String projectId) =>
+      '/projects/$projectId/camera-switch';
+  static String masksFor(String projectId) => '/projects/$projectId/masks';
+  static String colorGradingFor(String projectId) =>
+      '/projects/$projectId/color';
   static String exportFor(String projectId) => '/projects/$projectId/export';
 }
