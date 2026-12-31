@@ -16,6 +16,7 @@ import 'package:zeron_ai_video_studio/features/ai_director/presentation/ai_direc
 import 'package:zeron_ai_video_studio/features/studio/presentation/studio_screens.dart';
 import 'package:zeron_ai_video_studio/features/scenes/presentation/scenes_screen.dart';
 import 'package:zeron_ai_video_studio/features/scenes/presentation/shorts_screen.dart';
+import 'package:zeron_ai_video_studio/features/camera_switch/presentation/camera_switch_screen.dart';
 
 GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
   return GoRouter(
@@ -84,6 +85,10 @@ GoRouter createAppRouter({String initialLocation = AppRoutes.splash}) {
       GoRoute(
         path: AppRoutes.shorts,
         builder: (context, state) => ShortsScreen(projectId: state.pathParameters['id']!),
+      ),
+      GoRoute(
+        path: AppRoutes.cameraSwitch,
+        builder: (context, state) => CameraSwitchScreen(projectId: state.pathParameters['id']!),
       ),
       GoRoute(
         path: AppRoutes.projectDetail,

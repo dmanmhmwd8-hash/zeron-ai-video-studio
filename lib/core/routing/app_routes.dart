@@ -28,6 +28,9 @@ abstract final class AppRoutes {
   static const String scenes = '/projects/:id/scenes';
   static const String shorts = '/projects/:id/shorts';
 
+  // Phase 10 — registered.
+  static const String cameraSwitch = '/projects/:id/camera-switch';
+
   // Phase 6 — registered.
   static const String audio = '/projects/:id/audio';
   static const String effects = '/projects/:id/effects';
@@ -50,6 +53,7 @@ abstract final class AppRoutes {
   static String subtitlesFor(String projectId) => '/projects/$projectId/subtitles';
   static String scenesFor(String projectId) => '/projects/$projectId/scenes';
   static String shortsFor(String projectId) => '/projects/$projectId/shorts';
+  static String cameraSwitchFor(String projectId) => '/projects/$projectId/camera-switch';
   static String colorGradingFor(String projectId) => '/projects/$projectId/color';
   static String exportFor(String projectId) => '/projects/$projectId/export';
 }
