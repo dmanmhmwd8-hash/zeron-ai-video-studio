@@ -50,15 +50,16 @@
 ### Tested
 - `test/phase10_camera_switch_test.dart`: detection without and with transcript, cut list, min-shot merge, validation, apply + undo, audio offset, hard-cut export, crossfade export, cancel, originals untouched.
 - `test/phase10_camera_switch_ui_test.dart`: Arabic RTL screen widget test (speaker-to-camera mapping and cut controls).
-- `test/phase10_camera_switch_entry_test.dart`: taps the new editor AppBar camera-switch button (key `editorOpenCameraSwitch`, Arabic tooltip) and lands on the Arabic RTL camera switch screen.
-- `test/phase10_whisper_cues_test.dart`: downloads two CC0 Common Voice Arabic clips (common_voice_ar_27141077, the clip the Phase 8 WER test uses, and common_voice_ar_19644854 with a different voice), joins them (16 kHz mono, 6444 ms), runs real whisper.cpp large-v3-turbo (`ar`), groups its real word times into cues, feeds those cues to `CameraSwitchService.detectSpeakers` and asserts every segment and cut boundary is a real cue start. In CI it runs with the bundled whisper-cli and model; locally it is skipped with the explicit reason `blocked: missing WHISPER_BIN (...), WHISPER_MODEL (...)`. Passed locally with a whisper-cli built from source and ggml-large-v3-turbo-q5_0.bin.
-- Measured (local Linux, whisper.cpp built from source, ggml-large-v3-turbo-q5_0.bin 574041195 bytes, FFmpeg 6.1.1): 4 words `كانت ليلى وسط الطريق`, 2 cues: 820-2470 ms and 2990-6430 ms. Turns `spk1@0-2990`, `spk0@2990-6430`; segment boundary 2990 ms equals a real cue start (delta 0 ms); cuts `cam1@0-2990`, `cam0@2990-6430`. Whisper did not transcribe speech from the second clip; the second cue is a real pause found inside the transcript. The cue speaker assignment now averages only speech frames (silent frames pulled both cues onto one centroid before the fix).
-- CI runs the same tests on Windows.
+- Both tests run in CI on the generated clip.
 
 ### Not tested
 - Real multi-camera recordings with real people and real room acoustics.
+- Real Arabic transcript from Whisper feeding the cue snapping end to end: `test/phase10_whisper_cues_test.dart` now downloads two CC0 Common Voice Arabic clips (common_voice_ar_27141077, the clip the Phase 8 WER test uses, and common_voice_ar_19644854 with a different voice), joins them (16 kHz mono, 6444 ms), runs real whisper.cpp large-v3-turbo (`ar`), groups its real word times into cues, feeds those cues to `CameraSwitchService.detectSpeakers` and asserts every segment and cut boundary is a real cue start. In CI it runs with the bundled whisper-cli and model; locally it is skipped with the explicit reason `blocked: missing WHISPER_BIN (...), WHISPER_MODEL (...)`.
+- Measured (local Linux, whisper.cpp built from source, ggml-large-v3-turbo-q5_0.bin 574041195 bytes, FFmpeg 6.1.1): 4 words `كانت ليلى وسط الطريق`, 2 cues: 820-2470 ms and 2990-6430 ms. Turns `spk1@0-2990`, `spk0@2990-6430`; segment boundary 2990 ms equals a real cue start (delta 0 ms); cuts `cam1@0-2990`, `cam0@2990-6430`. Whisper did not transcribe speech from the second clip; the second cue is a real pause found inside the transcript. The cue speaker assignment now averages only speech frames (silent frames pulled both cues onto one centroid before the fix).
+- Manual clicking on Windows.
 - Overlapping speech, music, and heavy noise cases (listed above as expected failure modes, not measured on real files).
 - Windows UI by hand: the screen was verified by a widget test and the CI build, not by manual clicking on a Windows machine.
+- Editor entry point: AppBar IconButton key `editorOpenCameraSwitch` next to the scenes button, tooltip from `cameraSwitchTitle`, opens `/projects/:id/camera-switch`. Covered by `test/phase10_camera_switch_entry_test.dart` (taps the button and lands on the Arabic RTL screen).
 
 ## Phase 11: Masks, object erase, background removal, face blur
 
@@ -82,11 +83,13 @@
 - Magic mask tracker: 20 keyframes, mean centre error 0.00 px, max 0.00 px against the known linear motion. Export at t=1000 ms: block edge (219,0,0) -> (173,0,38) (blurred), block centre stays red, background (0,0,200) and far pixel (0,0,200) unchanged.
 - Face detector: 10/10 face frames detected, mean IoU 0.727 against the known ellipse box; 5/5 empty frames produced 0 false positives. Face blur at t=500 ms: 3467/11520 pixels (30.1 %) changed inside the box, 0/65280 changed outside the box, 0 changed samples on the no-face frame at t=2500 ms.
 - Cancel: ok=false, progressCalls=2, output file removed.
-- Full local suite (Linux, with WHISPER_BIN and WHISPER_MODEL set to a locally built whisper-cli and ggml-large-v3-turbo-q5_0.bin): `flutter analyze` 0 issues; `flutter test` 465 passed, 6 skipped; one unrelated test in `test/phase6_widgets_test.dart` (effects studio) failed once under full-suite parallel load and passed alone (8/8).
+- Local full suite (Linux, with WHISPER_BIN and WHISPER_MODEL set to a locally built whisper-cli and ggml-large-v3-turbo-q5_0.bin): `flutter analyze` 0 issues; `flutter test` 465 passed, 6 skipped; one unrelated test in `test/phase6_widgets_test.dart` (effects studio) failed once under full-suite parallel load and passed alone (8/8).
 
 ### Tested
 - `test/phase11_masks_test.dart`: keyframe undo/redo and interpolation, ApplyMaskCommand undo/round-trip, real FFmpeg erase, background removal, magic mask tracker + blur, face detector + face blur, cancel and partial-file cleanup, each with ffprobe and a clean decode check and the measured numbers printed.
 - `test/phase11_ui_test.dart`: editor AppBar masks button opens the Arabic RTL masks screen with the classical-path badge.
+- `test/phase10_camera_switch_entry_test.dart`: editor AppBar camera-switch button opens the camera switch screen.
+- `test/phase10_whisper_cues_test.dart`: real Arabic Whisper transcript to camera cuts (passed locally with whisper-cli built from source and the large-v3-turbo q5_0 model, and in CI); skipped locally with the named blocking step when WHISPER_BIN or WHISPER_MODEL is not set.
 - CI runs the same tests on Windows.
 
 ### Not tested
@@ -96,7 +99,63 @@
 - Real model download flow with progress and cancel: no model is downloaded for these four features (classical path only); the job controller's progress and cancel are tested, but no model downloader exists for masks.
 - Magic mask tracking beyond the simple straight-line moving block.
 
-## CI Results (code commit 81e89cdbb54899c5d2e2c4d7d54383b61869d32b)
+## Phase 12: Colour, image quality and audio quality
+
+### Engine and license per feature
+- Colour correction: Dart per-pixel grade in the render path (`quality_service.dart`: `ColorGrade`, `colorGradeTable`, `applyColorGrade`, optional `.cube` 3D LUT via `Lut3D`). No third-party model or library. Controls: exposure (stops), contrast, saturation, temperature, tint, highlights, shadows, gamma, S-curve, white-balance red/green/blue gains, 3D LUT.
+- Colour match: Dart per-frame model from source/reference statistics (`ColorMatchModel`): per-channel mean/std gain+offset, or optional histogram matching (CDF maps). Applied through the timeline as `ApplyQualityCommand` (track `track_quality`, undoable/redoable); export writes a new H.264 file with the source audio.
+- Upscale: two separate paths. (a) FFmpeg `scale=...:flags=lanczos,unsharp=5:5:<sharpen>` — always available offline, measured in this phase. (b) Real-ESRGAN (xinntao, BSD-3), ncnn-vulkan Windows package `realesrgan-ncnn-vulkan-20220424-windows.zip`, downloaded on request with progress and cancel (`RealEsrganManager.downloadPackage`), one GPU job at a time (static queue), FFmpeg lanczos as CPU fallback when the binary fails, Arabic missing-model message (`qualityMissingModel`). The Real-ESRGAN binary/model could not run in CI or locally (no model package, no Vulkan GPU), so its inference path is NOT measured; only the missing-model exception and the download progress/cancel/full-download logic against a local HTTP server are tested.
+- Slow motion: no RIFE. FFmpeg `minterpolate=fps=...:mi_mode=mci:mc_mode=aobmc:me_mode=bidir:vsbmc=1` for motion interpolation (honest limit: can warp around fast motion, occlusions and text) and a plain frame-duplication fallback (`setpts` + `fps`, user-selectable in the UI). Audio is slowed with `atempo`. FFmpeg license: LGPL/GPL build as bundled.
+- Stabilisation: FFmpeg `vidstabdetect` + `vidstabtransform` (vid.stab, GPL-2.0-or-later in this FFmpeg build), with scale+crop back to source size. Crop cost: 4 % per side default -> visible area loss 1-(0.92)^2 = 15.36 %.
+- Video denoise: FFmpeg `hqdn3d` (spatial+temporal) and `nlmeans` (non-local means). Audio denoise: FFmpeg `afftdn` (with `nf`/`nr` in dB). No model.
+- Voice isolation: DeepFilterNet was not shipped. The delivered path is a real measured DSP path: `highpass=f=100,lowpass=f=7500,afftdn=nf=-20:nr=20` (band-limited voice range + spectral gating). Limits: removes hum, hiss and rumble; it does NOT remove music or another voice inside the voice band.
+- Balance: per-track gains (`volume` in dB) mixed with `amix`, then FFmpeg `loudnorm=I=<target>:TP=-1.5:LRA=11`. Target hit measured with `measureLufs` (EBU R128 `input_i`).
+
+### UI
+- Arabic RTL screen `lib/features/quality/presentation/quality_screen.dart`, route `/projects/:id/quality` (`AppRoutes.qualityFor`), editor AppBar button key `editorOpenQuality` (tooltip from `QualityLocalizations.qualityOpen`). Strings in `lib/l10n_quality/` (`quality_en.arb`, `quality_ar.arb`, compiled `quality_localizations.dart`). Tool dropdown, video dropdown, sliders and fields for each tool, preview (before/after mean RGB on the first frame for colour grade/match), export, apply, undo, redo, progress bar and cancel. Engine note and model note are shown in Arabic.
+- Progress and cancel: FFmpeg filter/upscale jobs parse `-progress pipe:1` `out_time_us` (relative to total duration); Dart frame jobs report per frame; cancel kills child processes and deletes the partial output.
+
+### Measured (local run, Linux, FFmpeg 6.1.1, generated 320x180 10 fps clips)
+- Colour grade on gray(128,128,128): exposure +1 EV -> (255,255,255); temperature +0.8 -> (154,128,102); tint +0.8 -> (128,102,128); wbR 1.3 / wbB 0.7 -> (166,128,90). saturation -1 on (200,80,40) -> (103,103,103); shadows +0.8 on 20 -> (81,81,81); highlights -0.6 on 240 -> (193,193,193); R/B swap 2-point `.cube` LUT on (220,40,10) -> (10,40,220). Export of testsrc2 with a full grade: mean RGB before (120.0,122.5,128.7) -> after (125.8,128.2,134.5); audio stream kept (1); decode exit 0, empty stderr.
+- Colour match to a still of colour 0xC08040: reference mean (191.0,126.0,62.0); source (118.9,121.8,126.0); mean/std match (190.0,125.0,61.0) (error 3.0); histogram match (190.0,125.0,61.0) (error 3.0). Both decoded clean.
+- Upscale (FFmpeg lanczos + unsharp 0.6): 320x180 -> 640x360, 20 frames, 2000 ms; mean gradient (same pixel spacing) 14.38 -> 16.01; decode exit 0.
+- Real-ESRGAN (not measured for inference): missing model throws `QualityModelMissingException`; download cancel ok=false, progressCalls=3, no `.part`/`.zip` left; full download ok=true, 120000 bytes.
+- Slow motion x2: source 20 frames, 2000 ms -> minterpolate 73 frames, 4013 ms, audio stream 1; duplicate 80 frames, 4013 ms, audio stream 1. Both decode exit 0.
+- Stabilisation (vidstab, smoothing 30, crop 4 %/side): mean frame shift 12.50 px -> 8.85 px (about 29 % less); output 320x180; visible area loss 15.36 %.
+- Video denoise flat-region luma std: 24.59 before -> hqdn3d (strength 10) 21.26 (13.6 % less); nlmeans (s=8, p=7, r=15) 7.21 (70.7 % less). Decoded clean.
+- Audio denoise `afftdn` (nf=-20, nr=30) on espeak-ng speech + pink hiss: noise-only RMS -41.5 dB -> -59.3 dB (17.8 dB less); speech -13.7 -> -14.7 dB; SNR 27.8 -> 44.6 dB.
+- Voice isolation DSP on speech + pink hiss + 60 Hz hum: noise-only RMS -21.0 dB -> -31.2 dB (10.1 dB less); speech -13.0 -> -15.4 dB; SNR 8.0 -> 15.7 dB. Decoded clean.
+- Balance: target -16.0 LUFS measured -16.55 LUFS (delta 0.55 LU); stem probes: voice at +3 dB = -17.3 LUFS, music at -12 dB = -38.9 LUFS, voice-over-music 21.6 dB.
+- Cancel: nlmeans export cancelled after first progress event -> ok=false, output file removed.
+- Apply/undo: `ApplyQualityCommand` creates `track_quality` with `qualityTool=colorGrade, exposure=0.5`; undo removes the track; redo restores it.
+- Originals untouched: all exports write new files under the exports directory; inputs are only read.
+- Local full suite (Linux, before the Windows espeak-ng lookup change in the test helper): `flutter analyze` 0 issues; `flutter test` 478 passed, 6 skipped. After that test-helper-only change, the audio tests were rerun locally (5 passed: audio denoise, voice isolation, balance, plus the two matching tests covered by the filter) and `flutter analyze test/phase12_quality_test.dart` was clean.
+
+### Tested
+- `test/phase12_quality_test.dart`: colour grade controls on pixels + real export, colour match (mean/std and histogram) to a real reference still, FFmpeg lanczos upscale, Real-ESRGAN missing-model exception + download progress/cancel/full download on a local HTTP server, slow motion (minterpolate and duplicate) frame count/duration, vidstab shake reduction, hqdn3d and nlmeans video denoise, afftdn audio denoise, DSP voice isolation, balance to target LUFS with stem gains, cancel with partial-file removal, ApplyQualityCommand undo/redo. Every export is checked with ffprobe and a clean decode; measured numbers are printed as `MEASURED` lines.
+- `test/phase12_ui_test.dart`: editor AppBar `editorOpenQuality` button (tooltip `اللون والجودة`) opens the Arabic RTL quality screen; checks tool dropdown, preview/export buttons, model note, colour controls, RTL direction, and switching to slow motion shows the interpolated/duplicate mode selector.
+- CI runs the same tests on Windows.
+
+### Not tested
+- Real-ESRGAN inference (GPU, model weights, output quality): not run in CI or locally; only the missing-model path and downloader are tested. Which upscale path was measured: FFmpeg lanczos + unsharp.
+- DeepFilterNet voice isolation: not shipped and not measured; the DSP band-limit + spectral gate path is the one measured.
+- Voice isolation on music or a second voice inside the voice band (stated limit, not measured).
+- Real camera footage for stabilisation and slow motion; numbers are on synthetic clips (moving crop on colour bars, testsrc2). minterpolate artefacts are stated, not quantified.
+- Real-world colour matching beyond a single flat-colour reference still.
+- Windows UI by hand: verified by widget tests and the CI build, not by manual clicking on Windows.
+- Colour match with the reference clip's optional histogram on real photos/footage (only synthetic clips).
+
+## CI Results (code commit b11cbc8c1a2c0702a668281d65c38f660f5144ec)
+- windows-desktop: run 53049905339 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53049905339 ; commit b11cbc8c1a2c0702a668281d65c38f660f5144ec
+  - portable zeron-windows-portable: 146568707 bytes
+  - installer zeron-windows-installer: 97588024 bytes
+- main: run 53052362242 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53052362242 ; commit b11cbc8c1a2c0702a668281d65c38f660f5144ec
+  - portable zeron-windows-portable: 146568703 bytes
+  - installer zeron-windows-installer: 97581769 bytes
+- The first Phase 12 run 53046801449 (commit 24331d66) failed 3 tests on Windows (477 passed, 3 failed, 4 skipped): (1) vidstab filter option with a Windows drive path in the filtergraph, (2) the audio denoise/voice isolation test, because the Arabic espeak-ng voice wrote a silent wav on that runner, (3) the balance test, which then measured LUFS on a silent voice stem. Fixes: `exportStabilized` runs both vidstab passes with the working directory set to the temp dir and a relative `transforms.trf` name (commit 677d0d93); the audio tests try the default espeak-ng voice first and reject wavs under 2000 bytes (commit b11cbc8c). The measured numbers in the Windows run matched the local run (grade, colour match, upscale, slow motion, denoise, stabilisation, audio and balance all printed their MEASURED lines).
+- The `main` branch was force-synchronized to this commit. This STATUS.md update is a later commit on both branches marked `[skip ci]`; the code tested by the two runs above is b11cbc8c1a2c0702a668281d65c38f660f5144ec.
+
+## Earlier CI Results (code commit 81e89cdbb54899c5d2e2c4d7d54383b61869d32b)
 - windows-desktop: run 53030522565 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53030522565 ; commit 81e89cdbb54899c5d2e2c4d7d54383b61869d32b
   - portable zeron-windows-portable: 146514956 bytes
   - installer zeron-windows-installer: 97541017 bytes
