@@ -189,19 +189,21 @@ Future<String> _espeak() async {
   );
 }
 
-/// Writes [wav] with espeak-ng. Tries the Arabic voice, then the default voice.
+/// Writes [wav] with espeak-ng. Tries the default voice, then the Arabic voice.
 Future<void> _makeSpeech(String espeak, String wav) async {
   Future<bool> attempt(List<String> args) async {
     try {
       final r = await Process.run(espeak, args);
-      return r.exitCode == 0 && File(wav).existsSync() && File(wav).lengthSync() > 0;
+      return r.exitCode == 0 && File(wav).existsSync() && File(wav).lengthSync() > 2000;
     } catch (_) {
       return false;
     }
   }
 
-  if (await attempt(['-v', 'ar', '-s', '140', '-w', wav, 'مرحبا بكم في استوديو الفيديو'])) return;
+  // Default voice first: the Arabic espeak-ng voice can silently write a
+  // near-empty file on some Windows installs.
   if (await attempt(['-s', '140', '-w', wav, 'Welcome to the video studio'])) return;
+  if (await attempt(['-v', 'ar', '-s', '140', '-w', wav, 'مرحبا بكم في استوديو الفيديو'])) return;
   throw StateError('espeak-ng could not write speech audio: $wav');
 }
 
