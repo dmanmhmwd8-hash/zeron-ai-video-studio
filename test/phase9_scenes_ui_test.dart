@@ -1,13 +1,50 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
-import 'package:zeron_ai_video_studio/features/scenes/presentation/scenes_screen.dart';
+import 'package:zeron_ai_video_studio/app.dart';
+import 'package:zeron_ai_video_studio/core/routing/app_routes.dart';
+import 'package:zeron_ai_video_studio/features/projects/domain/app_settings.dart';
+import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
+import 'package:zeron_ai_video_studio/features/projects/domain/project_repository.dart' show ProjectRepository;
+import 'support/editor_fakes.dart';
+
+Project _project(String id) {
+  final base = Project.fromDraft(
+    id: id,
+    draft: const ProjectDraft(
+      name: 'Scenes demo',
+      aspectRatio: AspectRatioSpec.landscape16x9,
+      fps: 30,
+      resolutionPreset: ResolutionPreset.p1080,
+    ),
+    now: DateTime(2026, 1, 1),
+  );
+  return base.copyWith(mediaSources: const [], tracks: const []);
+}
 
 void main() {
-  testWidgets('ScenesScreen renders run button', (tester) async {
-    await tester.pumpWidget(
-      const MaterialApp(home: ScenesScreen(projectId: 'p1')),
-    );
-    expect(find.byKey(const ValueKey('scenesRun')), findsOneWidget);
+  testWidgets('scenes screen renders run button', (tester) async {
+    final harness = (await tester.runAsync(() => buildEditorHarness(settings: const AppSettings(onboardingSeen: true, language: AppLanguage.en))))!;
+    addTearDown(harness.dispose);
+    late Project project;
+    await tester.runAsync(() async {
+      project = await harness.repository.save(_project('p_scenes'));
+    });
+    await tester.pumpWidget(ZeronAppScope(dependencies: harness.dependencies, initialLocation: AppRoutes.scenesFor(project.id)));
+    for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 50)); }
+    expect(find.byKey(const ValueKey('scenesRunButton')), findsOneWidget);
+  });
+
+  testWidgets('shorts screen renders export button and slider', (tester) async {
+    final harness = (await tester.runAsync(() => buildEditorHarness(settings: const AppSettings(onboardingSeen: true, language: AppLanguage.en))))!;
+    addTearDown(harness.dispose);
+    late Project project;
+    await tester.runAsync(() async {
+      project = await harness.repository.save(_project('p_shorts'));
+    });
+    await tester.pumpWidget(ZeronAppScope(dependencies: harness.dependencies, initialLocation: AppRoutes.shortsFor(project.id)));
+    for (var i = 0; i < 20; i++) { await tester.pump(const Duration(milliseconds: 50)); }
+    expect(find.byKey(const ValueKey('shortsExportButton')), findsOneWidget);
+    expect(find.byKey(const ValueKey('shortsCountSlider')), findsOneWidget);
   });
 }
