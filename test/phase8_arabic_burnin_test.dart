@@ -20,6 +20,7 @@ void main() {
         // Try system ffmpeg
         final result = await Process.run('ffmpeg', ['-version']);
         if (result.exitCode != 0) {
+          // ignore: avoid_print
           print('SKIP: FFmpeg not available');
           return;
         }
@@ -43,21 +44,23 @@ void main() {
         final burnedVideo = '${tempDir.path}/burned.mp4';
         final burnResult = await Process.run(ffmpeg, [
           '-y', '-i', blankVideo,
-          '-vf', "subtitles=$arabicSrt:force_style='FontName=Arial,FontSize=24'",
+          '-vf', "subtitles=$arabicSrt:force_style='FontName=Arial,FontSize=24'", // ignore: prefer_single_quotes
           '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
           burnedVideo,
         ]);
 
         if (burnResult.exitCode != 0) {
+          // ignore: avoid_print
           print('Burn failed: ${burnResult.stderr}');
           // Try with fontconfig path
           final retryResult = await Process.run(ffmpeg, [
             '-y', '-i', blankVideo,
-            '-vf', "subtitles=$arabicSrt",
+            '-vf', 'subtitles=$arabicSrt',
             '-c:v', 'libx264', '-pix_fmt', 'yuv420p',
             burnedVideo,
           ]);
           if (retryResult.exitCode != 0) {
+            // ignore: avoid_print
             print('SKIP: Could not burn Arabic subtitle: ${retryResult.stderr}');
             return;
           }
