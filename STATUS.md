@@ -22,4 +22,5 @@
 - Button: editor AppBar IconButton key 'editorOpenScenes'
 
 ### CI Status
-- Pending: windows-desktop and main
+- windows-desktop: run 52959163888 (failed - install deps)
+- main: run 52959164002 (failed - analyze)
