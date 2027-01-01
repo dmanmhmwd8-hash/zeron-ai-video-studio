@@ -30,6 +30,7 @@ import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.d
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
 import 'package:zeron_ai_video_studio/l10n_masks/mask_localizations.dart';
 import 'package:zeron_ai_video_studio/l10n_quality/quality_localizations.dart';
+import 'package:zeron_ai_video_studio/l10n_style/style_localizations.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_operations.dart';
 
 /// The editing workspace: preview player on top, multi-track timeline below.
@@ -434,6 +435,12 @@ class _EditorScreenState extends State<EditorScreen> {
                 tooltip: QualityLocalizations.of(context).qualityOpen,
                 onPressed: () => context.push(AppRoutes.qualityFor(widget.projectId)),
                 icon: const Icon(Symbols.palette_rounded),
+              ),
+              IconButton(
+                key: const ValueKey('editorOpenStyle'),
+                tooltip: StyleLocalizations.of(context).styleOpen,
+                onPressed: () => context.push(AppRoutes.styleFor(widget.projectId)),
+                icon: const Icon(Symbols.school_rounded),
               ),
               IconButton(
                 key: const ValueKey('editorOpenAiDirector'),
@@ -1178,6 +1185,8 @@ class _ClipInspectorSheetState extends State<_ClipInspectorSheet> {
                     ),
                   ],
                 ),
+
+                const SizedBox(height: AppSpacing.sm),
               ],
             ),
           ),
