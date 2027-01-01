@@ -5,7 +5,7 @@
 #define MyAppName "ZERON AI Video Studio"
 #define MyAppVersion GetEnv("ZERON_VERSION")
 #if MyAppVersion == ""
-  #define MyAppVersion "1.0.0"
+  #define MyAppVersion "1.1.0"
 #endif
 #define MyAppPublisher "ZERON Studio"
 #define MyAppExeName "zeron_ai_video_studio.exe"

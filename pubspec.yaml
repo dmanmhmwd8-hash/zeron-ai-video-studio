@@ -2,7 +2,7 @@ name: zeron_ai_video_studio
 description: "ZERON AI VIDEO STUDIO - Professional Editing. Powered by Intelligence."
 publish_to: 'none'
 
-version: 1.0.0+1
+version: 1.1.0+14
 
 environment:
   sdk: ^3.14.4

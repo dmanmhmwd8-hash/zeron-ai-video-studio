@@ -1,5 +1,6 @@
 import 'package:zeron_ai_video_studio/core/platform/desktop_support.dart';
 import 'package:zeron_ai_video_studio/render/export_job_manager.dart';
+import 'dart:async' show unawaited;
 import 'dart:io' show Directory, Platform;
 
 import 'package:path_provider/path_provider.dart';
@@ -168,6 +169,11 @@ Future<AppDependencies> createProductionDependencies() async {
   final waveformCache = PreviewCache(directory: storage.waveformCacheDirectory, maxBytes: 8 * 1024 * 1024);
   final exportJobManager = ExportJobManager(runner: ffmpegRunner, storage: storage, repository: repository);
   await exportJobManager.load();
+  // Phase 14: probe NVENC with the bundled ffmpeg (list encoders + real short
+  // encode). CPU-only machines stay on libx264; this never blocks startup.
+  if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    unawaited(exportJobManager.detectEncoders(ffmpegExecutable: _desktopToolPath('ffmpeg')));
+  }
 
   // Phase 5: subtitles and local speech-to-text. whisper.cpp runs as a separate
   // process; the binary and the ggml model are not in git. Look for them next
@@ -225,12 +231,19 @@ Future<AppDependencies> createProductionDependencies() async {
   );
 }
 
-/// Desktop FFmpeg bridge: bundled executables first, then PATH.
-FfmpegRunner _desktopFfmpegRunner() {
+/// Bundled executable first, then PATH.
+String _desktopToolPath(String name) {
   final exe = currentExecutablePath();
   final windows = Platform.isWindows;
-  String pick(String name) => exe.isEmpty
+  return exe.isEmpty
       ? name
       : resolveDesktopTool(name, executablePath: exe, fallback: name, windows: windows);
-  return ProcessFfmpegRunner(ffmpegExecutable: pick('ffmpeg'), ffprobeExecutable: pick('ffprobe'));
+}
+
+/// Desktop FFmpeg bridge: bundled executables first, then PATH.
+FfmpegRunner _desktopFfmpegRunner() {
+  return ProcessFfmpegRunner(
+    ffmpegExecutable: _desktopToolPath('ffmpeg'),
+    ffprobeExecutable: _desktopToolPath('ffprobe'),
+  );
 }
