@@ -175,7 +175,54 @@
 - Thumbnail timing (not stored in the project document, not inferable).
 - Windows UI by hand: verified by widget tests and the CI build, not by manual clicking on Windows.
 
-## CI Results (code commit 98dafbfc7135fd1ba32970138209491c197f7526)
+## Phase 14: Performance, NVENC detection and the final release (1.1.0+14)
+
+### What was built (no new feature work)
+- `lib/performance/encoder_capability.dart`: runtime NVENC probe with the bundled FFmpeg. It lists `ffmpeg -hide_banner -encoders`, then runs a real 0.2 s encode with `h264_nvenc` / `hevc_nvenc`; only encoders whose real encode exits 0 are reported as available. Detection runs at startup (`bootstrap.dart`) without blocking; CPU-only machines stay on `libx264` / `libx265`.
+- `lib/render/filter_graph.dart` + `ffmpeg_export_engine.dart`: NVENC arguments (`-preset p1/p4/p6/p7`, `-tune hq`, `-rc vbr`, `-cq` same as x264 CRF, `+hvc1` for HEVC) are used only when the probe proved them. The default path (no probe result or no NVENC) produces exactly the old libx264/libx265 arguments.
+- Real presets: `ExportSpeedPreset.fast/balanced/quality` map to draft/standard/high -> libx264 `ultrafast/veryfast/medium` (or NVENC `p1/p4/p6`), CRF/CQ 30/26/22; the encoder really used is named on the Arabic export screen (`exportEncoderNote`), with the waiting message (`exportGpuWaiting`) when a GPU/export job is queued. Strings in `lib/l10n_perf/perf_localizations.dart`.
+- `lib/performance/gpu_job_queue.dart`: a single-slot FIFO GPU job queue. Exports go through it in `FfmpegExportEngine`: a second job gets the `queued` stage, the export screen shows the Arabic waiting message, and cancelling a waiting job removes it before it starts. The queue is the one place for GPU/model jobs; only exports are wired to it in this phase (Whisper/LLM runners are separate processes and were not changed).
+- Speed fixes with measured before/after:
+  1. `FfprobeMediaProber` result cache keyed by path + size + mtime (64 entries): 20 probes of one file 613 ms -> 73 ms (19 hits, 1 miss).
+  2. `JsonProjectRepository.list()` reads projects in parallel and reuses file-stamp-checked summaries; `load()` reuses the decoded project while the file stamp is unchanged: list of 40 projects (200 clips each) 436 ms -> 16 ms warm (cold first read after cache clear 457 ms, slightly slower than before because of the stamp check), load of one project 20 times 118 ms -> 4 ms. A file changed outside the app is still decoded again (tested).
+- Release: `pubspec.yaml` version `1.1.0+14`, installer name `ZERON-AI-Video-Studio-1.1.0-setup.exe` (version read from pubspec in CI). CI now silently installs the built installer into a temp folder and checks the installed files `zeron_ai_video_studio.exe`, `ffmpeg.exe`, `ffprobe.exe`, `whisper\whisper-cli.exe`, `llama\llama-cli.exe`, and runs the installed `ffmpeg.exe -version`. Arabic `README.md` and `RELEASE_NOTES_1.1.0_AR.md` added. No secrets: a scan of tracked source/config files found only environment-variable names (`SUPERWALL_*` Dart defines, `GITHUB_TOKEN` in instructions), no key values.
+
+### Measured locally (Linux, FFmpeg 6.1.1 without NVENC, RTX 2060 target not available here)
+- Encoder detection: `h264Nvenc=false hevcNvenc=false encoder=libx264 nvencVerifiedOnGpu=false note="no nvenc encoder listed in this ffmpeg build"`.
+- 1080p presets, generated 2 s testsrc2 clip at 30 fps, codec h264, libx264:
+  - fast (draft, ultrafast, CRF 30): 1449 ms, size 2146098 B, measured 8584 kbit/s.
+  - balanced (standard, veryfast, CRF 26): 1832 ms, size 802034 B, measured 3208 kbit/s.
+  - quality (high, medium, CRF 22): 2868 ms, size 1616878 B, measured 6468 kbit/s.
+- Fallback export with the detected capability: encoder libx264, codec h264, 21058 B, decode exit 0.
+- GPU queue: two jobs -> max concurrent 1, order [1,2,3], waiting notes [1,2], cancelled waiting job never ran. Two concurrent real exports: job 2 stages `[prepare, queued, encode, done]`, both files valid, queue empty after.
+- Speed fixes: see before/after above.
+- Local full suite: `flutter analyze` 0 issues; `flutter test` 491 passed, 8 skipped, exit 0 (Phase 14 tests: 8 passed). The skipped tests are the Whisper/LLM model tests that need model files absent on this machine; CI downloads them and runs the Whisper tests.
+
+### NVENC honesty
+- NVENC was NOT run on a real NVIDIA GPU here and CI has no GPU. What is verified: the detection path (lists encoders, runs a real short encode, returns false without NVENC), the NVENC argument builder (unit-checked via simulated capability), the libx264/libx265 fallback with a real export on CI, and the Arabic encoder/waiting messages. NVENC speed and image quality on an RTX 2060 are unmeasured.
+
+### Audit: phases 7-14 features, engine, license, where measured
+| Phase | Feature | Engine / model | License | Measured |
+|---|---|---|---|---|
+| 7 | AI director (plan from transcript/brief) | RuleBasedDirector (own Dart) + local LLM through llama.cpp with Qwen2.5-0.5B-Instruct GGUF (downloaded on demand) | own code; llama.cpp MIT; Qwen2.5 Apache-2.0 | rule-based path: local tests; LLM path: CI only (model downloaded there), skipped locally without a model |
+| 8 | Arabic speech analysis, WER check, Arabic subtitle burn-in | whisper.cpp + Whisper models (downloaded on demand); libass inside FFmpeg | whisper.cpp MIT; Whisper models MIT; FFmpeg LGPL/GPL build | measured in CI (Whisper model present there); skipped locally when the model is missing |
+| 9 | Scene detection and shorts export | FFmpeg scene filter and libx264/aac (bundled FFmpeg) | FFmpeg LGPL/GPL build | measured locally and in CI (Phase 9 run) |
+| 10 | Camera switching by speaker | own Dart DSP (RMS, FFT centroid, ZCR, k-means) + FFmpeg xfade/acrossfade; optional transcript cues from whisper.cpp | own code; whisper.cpp MIT | measured locally and in CI (synthetic two-angle clip) |
+| 11 | Masks, object erase, background removal, face blur | own Dart classical image code; no model | own code | measured locally and in CI (synthetic clips) |
+| 12 | Colour grade/match, upscale, slow motion, stabilisation, denoise, voice isolation, balance | own Dart grade and LUT; FFmpeg lanczos/unsharp, minterpolate, vidstab, hqdn3d, nlmeans, afftdn, loudnorm; Real-ESRGAN optional download | own code; FFmpeg LGPL/GPL; vid.stab GPL-2.0-or-later; Real-ESRGAN BSD-3 | measured locally and in CI, except Real-ESRGAN inference (never measured; download/missing-model path only) |
+| 13 | Local style learning, plan, deletion | own Dart (no model, offline) | own code | measured locally and in CI on synthetic projects; no real owner projects/footage |
+| 14 | NVENC detection, real presets, GPU queue, speed caches | bundled FFmpeg encoders (libx264/libx265, NVENC when present); own Dart queue and caches | FFmpeg LGPL/GPL; NVENC through FFmpeg's NVIDIA interface (not measured on GPU) | detection + fallback + queue + caches measured locally and on CI (CPU-only); NVENC on a real GPU never measured |
+
+## CI Results (code commit 95ac5592d16f4cd38b01190ba546aba1416ee9de)
+- windows-desktop: run 53200502095 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53200502095 ; commit 95ac5592d16f4cd38b01190ba546aba1416ee9de
+  - portable zeron-windows-portable: 146,634,446 bytes
+  - installer zeron-windows-installer: 97,636,592 bytes
+- main: run 53202391602 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53202391602 ; commit 95ac5592d16f4cd38b01190ba546aba1416ee9de
+  - portable zeron-windows-portable: 146,634,449 bytes
+  - installer zeron-windows-installer: 97,630,594 bytes
+- Both runs are green on the same commit; the `main` branch was force-synchronized to this commit. This STATUS.md update is a later commit on both branches marked `[skip ci]`; the code tested by the two runs above is 95ac5592d16f4cd38b01190ba546aba1416ee9de.
+
+## Earlier CI Results (code commit 98dafbfc7135fd1ba32970138209491c197f7526)
 - windows-desktop: run 53065857495 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53065857495 ; commit 98dafbfc7135fd1ba32970138209491c197f7526
   - portable zeron-windows-portable: 146629347 bytes
   - installer zeron-windows-installer: 97637136 bytes
