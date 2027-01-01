@@ -117,6 +117,13 @@ class StorageManager {
   /// Finished exports. They stay until the user deletes them.
   Directory get exportsDirectory => Directory(p.join(_base.path, 'exports'));
 
+  /// Learned local style profile (Phase 13). Lives next to projects and
+  /// exports inside the app data root; never inside a temporary folder.
+  Directory get styleDirectory => Directory(p.join(_base.path, 'style'));
+
+  File get styleProfileFile =>
+      File(p.join(styleDirectory.path, 'style_profile.json'));
+
   Directory get cacheDirectory => Directory(p.join(_base.path, 'cache'));
 
   /// Disk cache for extracted preview frames and thumbnail tiles.
