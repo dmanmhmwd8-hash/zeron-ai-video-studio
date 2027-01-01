@@ -75,6 +75,24 @@ class JsonProjectRepository implements ProjectRepository {
   /// Exposed for tests and for later phases that extend the codec.
   ProjectCodec get codec => _codec;
 
+  // Phase 14 caches, keyed by project id and checked against the file size and
+  // modification time on every access, so a file changed outside the app is
+  // still read again.
+  final Map<String, ({int size, int modifiedMs, Project project})> _loadCache = {};
+  final Map<String, ({int size, int modifiedMs, ProjectSummary summary})> _summaryCache = {};
+  static int loadCacheHits = 0;
+  static int summaryCacheHits = 0;
+
+  Future<({int size, int modifiedMs})?> _stamp(String projectId) async {
+    try {
+      final stat = await storage.projectFile(projectId).stat();
+      if (stat.type == FileSystemEntityType.notFound) return null;
+      return (size: stat.size, modifiedMs: stat.modified.millisecondsSinceEpoch);
+    } catch (_) {
+      return null;
+    }
+  }
+
   @override
   Future<Project> create(ProjectDraft draft) async {
     final id = await _allocateProjectId();
@@ -94,8 +112,14 @@ class JsonProjectRepository implements ProjectRepository {
   @override
   Future<Project> load(String projectId) async {
     final file = storage.projectFile(projectId);
-    if (!await file.exists()) {
+    final stamp = await _stamp(projectId);
+    if (stamp == null) {
       throw ProjectNotFoundException(projectId);
+    }
+    final cached = _loadCache[projectId];
+    if (cached != null && cached.size == stamp.size && cached.modifiedMs == stamp.modifiedMs) {
+      loadCacheHits++;
+      return cached.project;
     }
     final String source;
     try {
@@ -103,7 +127,9 @@ class JsonProjectRepository implements ProjectRepository {
     } on FileSystemException catch (error) {
       throw ProjectStorageException('Could not read the project file', cause: error);
     }
-    return _codec.decode(source);
+    final project = _codec.decode(source);
+    _loadCache[projectId] = (size: stamp.size, modifiedMs: stamp.modifiedMs, project: project);
+    return project;
   }
 
   @override
@@ -113,6 +139,8 @@ class JsonProjectRepository implements ProjectRepository {
     try {
       await storage.ensureProjectLayout(stamped.id);
       await _write(stamped);
+      _loadCache.remove(stamped.id);
+      _summaryCache.remove(stamped.id);
     } on FileSystemException catch (error) {
       throw ProjectStorageException('Could not write the project file', cause: error);
     }
@@ -122,18 +150,10 @@ class JsonProjectRepository implements ProjectRepository {
   @override
   Future<List<ProjectSummary>> list() async {
     final ids = await storage.listProjectIds();
-    final summaries = <ProjectSummary>[];
-    for (final id in ids) {
-      try {
-        final project = await load(id);
-        summaries.add(_summaryFor(project));
-      } on ProjectNotFoundException {
-        continue;
-      } catch (error) {
-        // Keep unreadable projects visible so the user can delete them.
-        summaries.add(ProjectSummary.corrupted(id: id, errorMessage: error.toString()));
-      }
-    }
+    // Phase 14: read the projects in parallel (each one was awaited in turn
+    // before) and reuse the summary when the file did not change.
+    final entries = await Future.wait(ids.map(_summaryForId));
+    final summaries = <ProjectSummary>[for (final e in entries) e];
     summaries.sort((a, b) {
       final byDate = b.updatedAt.compareTo(a.updatedAt);
       return byDate != 0 ? byDate : a.name.compareTo(b.name);
@@ -141,8 +161,33 @@ class JsonProjectRepository implements ProjectRepository {
     return summaries;
   }
 
+  Future<ProjectSummary> _summaryForId(String id) async {
+    try {
+      final stamp = await _stamp(id);
+      if (stamp == null) {
+        return ProjectSummary.corrupted(id: id, errorMessage: 'ProjectNotFoundException($id)');
+      }
+      final cached = _summaryCache[id];
+      if (cached != null && cached.size == stamp.size && cached.modifiedMs == stamp.modifiedMs) {
+        summaryCacheHits++;
+        return cached.summary;
+      }
+      final project = await load(id);
+      final summary = _summaryFor(project);
+      _summaryCache[id] = (size: stamp.size, modifiedMs: stamp.modifiedMs, summary: summary);
+      return summary;
+    } on ProjectNotFoundException {
+      return ProjectSummary.corrupted(id: id, errorMessage: 'ProjectNotFoundException($id)');
+    } catch (error) {
+      // Keep unreadable projects visible so the user can delete them.
+      return ProjectSummary.corrupted(id: id, errorMessage: error.toString());
+    }
+  }
+
   @override
   Future<void> delete(String projectId) async {
+    _loadCache.remove(projectId);
+    _summaryCache.remove(projectId);
     try {
       await storage.deleteProject(projectId);
     } on FileSystemException catch (error) {

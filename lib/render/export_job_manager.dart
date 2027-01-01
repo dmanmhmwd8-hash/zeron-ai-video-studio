@@ -14,6 +14,8 @@ import 'package:zeron_ai_video_studio/features/projects/domain/json_utils.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/media_source.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project_settings.dart';
+import 'package:zeron_ai_video_studio/performance/encoder_capability.dart';
+import 'package:zeron_ai_video_studio/performance/gpu_job_queue.dart';
 import 'package:zeron_ai_video_studio/render/export_presets.dart';
 import 'package:zeron_ai_video_studio/render/ffmpeg_export_engine.dart';
 import 'package:zeron_ai_video_studio/render/text_rasterizer.dart';
@@ -179,14 +181,37 @@ class ExportJobManager extends ChangeNotifier {
     required StorageManager storage,
     required ProjectRepository repository,
     this.rasterizeText = rasterizeTextLayerPng,
-  }) : _storage = storage {
+    EncoderCapability capability = EncoderCapability.cpuOnly,
+    GpuJobQueue? gpuQueue,
+  }) : _storage = storage,
+       _capability = capability {
     _engine = FfmpegExportEngine(
       runner: runner,
       scratchDirectory: storage.scratchDirectory,
       exportDirectory: storage.exportsDirectory,
       pathFor: (projectId, media) => _pathFor(storage, projectId, media),
       rasterizeText: rasterizeText,
+      gpuQueue: gpuQueue ?? GpuJobQueue(),
+      capability: capability,
     );
+  }
+
+  EncoderCapability _capability;
+
+  /// What encoders this machine really supports.
+  EncoderCapability get capability => _capability;
+
+  /// Which video encoder the next H.264 export uses: `h264_nvenc` or `libx264`.
+  String get encoderLabel => _capability.label;
+
+  /// Runs the runtime NVENC probe (list encoders + real short encode) and
+  /// applies the result to later exports. CPU-only machines stay on libx264.
+  Future<EncoderCapability> detectEncoders({required String ffmpegExecutable}) async {
+    final result = await EncoderDetector(ffmpegExecutable: ffmpegExecutable).detect();
+    _capability = result;
+    _engine.capability = result;
+    notifyListeners();
+    return result;
   }
 
   final StorageManager _storage;
@@ -353,6 +378,14 @@ class ExportJobManager extends ChangeNotifier {
           (update) {
             if (!record.isActive) return;
             if (update.state == EngineJobState.running) {
+              if (update.stage == 'queued') {
+                record.status = ExportJobStatus.queued;
+                notifyListeners();
+                return;
+              }
+              if (record.status == ExportJobStatus.queued) {
+                record.status = ExportJobStatus.running;
+              }
               record.progress = (update.fraction ?? record.progress)
                   .clamp(0.0, 1.0)
                   .toDouble();
