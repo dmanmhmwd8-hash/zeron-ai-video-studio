@@ -145,7 +145,46 @@
 - Windows UI by hand: verified by widget tests and the CI build, not by manual clicking on Windows.
 - Colour match with the reference clip's optional histogram on real photos/footage (only synthetic clips).
 
-## CI Results (code commit b11cbc8c1a2c0702a668281d65c38f660f5144ec)
+## Phase 13: Local editing style learning, approvable plan and real deletion
+
+### Engine and license
+- No third-party model, no network, no new library: all Phase 13 code is Dart written for this phase in `lib/features/style/` (`domain/style_profile.dart`, `data/style_profile_store.dart`, `application/style_service.dart`, `application/style_plan.dart`, `presentation/style_screen.dart`).
+- Learning reads the saved project JSON documents on the device through `ProjectRepository`; it is deterministic and read-only (it never changes the projects it reads). Exported files are not parsed: an exported video has no timeline, so cut, transition, subtitle, audio or title timing can only come from the project documents. This limit is written in the profile (`limitationsAr`) and shown on the Arabic screen.
+- What is learned: shot lengths (histogram of <2 s, <4 s, <8 s, >=8 s, min/mean/max, cut rate per minute), transitions (type counts, dominant type, mean duration), trim padding (mean head and tail padding estimated from source in-point and remaining media), subtitles (mean font size, modal position, modal max lines, karaoke on/off, mean cue duration, mean characters per line), colour/LUT (graded clips, LUT count and names, mean master exposure/contrast/saturation/temperature/tint), speed (changed clips, mean speed), zoom/reframe (reframed clips, mean scale), audio (normalise fraction and mean target LUFS, ducking fraction and mean ducking dB, mean audio clip volume), titles (count, mean first title start, mean title duration).
+- Honest limits: thumbnail timing is not inferable (the project JSON stores no thumbnail timestamp); exports carry no timeline; colour means are plain averages of master controls, not a creative judgement; rule-based fallback is used when no profile exists or it has fewer than 1 project or fewer than 2 shots, and the screen says so.
+- Profile: versioned JSON (`id = local_style_v<version>-<name>`, version 1) stored at `<app data>/style/style_profile.json` next to the other app data; the settings key `zeron.settings.styleProfileId` stores the active profile id. Deletion removes the file, the folder and the settings key (`clearStyleProfile`).
+- Plan: one button builds an approvable plan with four items (cuts, transitions, subtitles, audio). Each item has an accept/skip checkbox; transitions are left out if cuts are skipped. Applying runs existing undoable commands on `TimelineHistory` (`ApplyStyleCutsCommand`, `ApplyStyleTransitionsCommand`, `SetSubtitleStyleCommand`, `SetNormalizeCommand` + `SetDuckingCommand`), creates track `track_style` and never touches original media. Fallback plan uses `RuleBasedDirector` steps as `AppendStyleClipCommand` items.
+- UI: Arabic RTL screen `lib/features/style/presentation/style_screen.dart`, route `/projects/:id/style` (`AppRoutes.styleFor`), editor AppBar button key `editorOpenStyle` (tooltip from `StyleLocalizations.styleOpen`). Strings in `lib/l10n_style/` (`style_en.arb`, `style_ar.arb`, compiled `style_localizations.dart`). Arabic preview shows the learned numbers, the limitations list, and the never-learned empty state after deletion. Learning runs as a job with a real progress bar and a cancel button that saves nothing.
+
+### Measured (local run, Linux, FFmpeg 6.1.1)
+- Learning from 3 synthetic finished projects (6 shots: 1500/2000/4000/4000/6000/8000 ms; timelines 8667/14000/1500 ms because the 4000 ms clip at speed 1.5 lasts 8667 ms in p1): min 1500, mean 4250, max 8000 ms, histogram [1,1,3,1], cut rate 7.45/min (3 cuts / 24167 ms); transitions 3, crossDissolve 2 + fadeToBlack 1, dominant crossDissolve, mean 400 ms; trim head 183.3 ms, tail 3733.3 ms; subtitle font 30.0, cue 1500 ms, 9.5 chars/line, karaoke true; graded clip 1 with LUT `warm.cube`; speed changed 1 clip, mean 1.08; reframed 1, scale 1.2; audio target -15.0 LUFS, ducking -12.0 dB, clip volume 0.60.
+- Round-trip: saved file 1634 bytes; loaded id `local_style_v1-أسلوبي`; plan 4 items; clips 2 on `track_style` at 0 and 4250 ms, in-point 183 ms, duration 4250+4250 ms; transition crossDissolve 400 ms; subtitle font 30, karaoke on; audio normalise -15.0 LUFS, ducking on at -12.0 dB; undo restores empty tracks and normalise off; redo restores them.
+- Fallback: no profile -> rule-based plan with 2 items; empty profile `hasEnoughData=false`; first clip in-point 300 ms, duration 5400 ms; undo ok.
+- Deletion: before 1 file (`style_profile.json`) and settings key `local_style_v1-أسلوبي`; after 0 files, file absent, folder absent, settings key absent, controller id null, load null.
+- Apply -> real export: plan applied to a generated 320x180 25 fps testsrc2 source (9 s); exported file codec h264, 320x180, 4250 ms, 287969 bytes, 1 clip, 0 transitions (one clip), `ffmpeg -v error` decode exit 0 with empty stderr.
+- Local full suite (Linux): `flutter analyze` 0 issues; `flutter test` 483 passed, 8 skipped, exit 0. The skipped tests are the Whisper/LLM model tests that need model files absent on this machine; CI downloads them and runs the Whisper tests.
+
+### Tested
+- `test/phase13_style_test.dart`: synthetic-project learning numbers against hand-computed expectations; save/load round-trip and apply through `TimelineHistory` with undo/redo and partial acceptance; rule-based fallback for missing and too-small profiles; deletion that fails if any profile file or settings key survives; apply then real export checked with ffprobe (codec, size, duration) and a clean full decode.
+- `test/phase13_ui_test.dart`: editor AppBar `editorOpenStyle` button (tooltip `أسلوب المونتاج`) opens the Arabic RTL screen; never-learned state and RTL; learn from saved projects writes the profile and shows the learned numbers; plan with 4 items, skipping the subtitles item, apply writes the project; delete asks for confirmation, cancel keeps the file, confirm removes file and settings key and returns to the never-learned state.
+- CI runs the same tests on Windows (both runs green; see CI Results).
+
+### Not tested
+- Real owner projects and real footage: none exist on this machine; all learning numbers come from three synthetic project documents, and the export from a generated testsrc2 clip.
+- Exported files as a learning source (not parsed; no timeline in an export).
+- Thumbnail timing (not stored in the project document, not inferable).
+- Windows UI by hand: verified by widget tests and the CI build, not by manual clicking on Windows.
+
+## CI Results (code commit 98dafbfc7135fd1ba32970138209491c197f7526)
+- windows-desktop: run 53065857495 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53065857495 ; commit 98dafbfc7135fd1ba32970138209491c197f7526
+  - portable zeron-windows-portable: 146629347 bytes
+  - installer zeron-windows-installer: 97637136 bytes
+- main: run 53067668155 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53067668155 ; commit 98dafbfc7135fd1ba32970138209491c197f7526
+  - portable zeron-windows-portable: 146629340 bytes
+  - installer zeron-windows-installer: 97629132 bytes
+- Both runs are green on the same commit; the `main` branch was force-synchronized to this commit. This STATUS.md update is a later commit on both branches marked `[skip ci]`; the code tested by the two runs above is 98dafbfc7135fd1ba32970138209491c197f7526.
+
+## Earlier CI Results (code commit b11cbc8c1a2c0702a668281d65c38f660f5144ec)
 - windows-desktop: run 53049905339 (success) https://github.com/dmanmhmwd8-hash/zeron-ai-video-studio/actions/runs/53049905339 ; commit b11cbc8c1a2c0702a668281d65c38f660f5144ec
   - portable zeron-windows-portable: 146568707 bytes
   - installer zeron-windows-installer: 97588024 bytes
