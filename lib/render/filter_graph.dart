@@ -6,6 +6,7 @@ import 'package:zeron_ai_video_studio/features/audio/domain/audio_models.dart';
 import 'package:zeron_ai_video_studio/features/effects/application/effect_filters.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project_settings.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/timeline_models.dart';
+import 'package:zeron_ai_video_studio/performance/encoder_capability.dart';
 import 'package:zeron_ai_video_studio/render/export_presets.dart';
 import 'package:zeron_ai_video_studio/render/render_plan.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_transitions.dart';
@@ -132,6 +133,7 @@ ExportArgs buildExportArgs(
   RenderPlan plan, {
   Map<String, String> overlayImages = const {},
   String? subtitleAssPath,
+  String? videoEncoderOverride,
 }) {
   final warnings = <String>[];
   final support = exportSupportFor(plan.settings);
@@ -547,7 +549,32 @@ ExportArgs buildExportArgs(
   final crf = crfForQuality(settings.quality);
   final preset = presetForQuality(settings.quality);
   final explicitKbps = settings.videoBitrateKbps;
-  if (support.videoEncoder == 'libx264' || support.videoEncoder == 'libx265') {
+  final nvencOverride = videoEncoderOverride == 'h264_nvenc' || videoEncoderOverride == 'hevc_nvenc';
+  if (nvencOverride &&
+      (support.videoEncoder == 'libx264' || support.videoEncoder == 'libx265') &&
+      (videoEncoderOverride == 'h264_nvenc') == (support.videoEncoder == 'libx264')) {
+    // Hardware encode (NVENC): only used when the runtime probe proved it works.
+    enc.addAll([
+      '-c:v',
+      videoEncoderOverride!,
+      '-preset',
+      nvencPresetFor(settings.quality),
+      '-tune',
+      'hq',
+      '-rc',
+      'vbr',
+      '-cq',
+      '${nvencCqFor(settings.quality)}',
+      '-b:v',
+      explicitKbps != null ? '${explicitKbps}k' : '0',
+      '-pix_fmt',
+      'yuv420p',
+    ]);
+    if (explicitKbps != null) {
+      enc.addAll(['-maxrate', '${explicitKbps}k', '-bufsize', '${explicitKbps * 2}k']);
+    }
+    if (videoEncoderOverride == 'hevc_nvenc') enc.addAll(['-tag:v', 'hvc1']);
+  } else if (support.videoEncoder == 'libx264' || support.videoEncoder == 'libx265') {
     enc.addAll([
       '-c:v',
       support.videoEncoder,

@@ -10,6 +10,8 @@ import 'package:zeron_ai_video_studio/features/projects/domain/media_source.dart
 import 'package:zeron_ai_video_studio/features/subtitles/application/ass_writer.dart';
 import 'package:zeron_ai_video_studio/features/subtitles/application/subtitle_operations.dart';
 import 'package:zeron_ai_video_studio/features/subtitles/domain/subtitle_style_presets.dart';
+import 'package:zeron_ai_video_studio/performance/encoder_capability.dart';
+import 'package:zeron_ai_video_studio/performance/gpu_job_queue.dart';
 import 'package:zeron_ai_video_studio/render/export_presets.dart';
 import 'package:zeron_ai_video_studio/render/filter_graph.dart';
 import 'package:zeron_ai_video_studio/render/render_plan.dart';
@@ -34,6 +36,7 @@ class _RunningExport {
   final StreamController<EngineJobProgress> progress;
   final Completer<ExportResult> completer;
   FfmpegJob? job;
+  GpuQueueTicket? ticket;
   bool cancelRequested = false;
   bool finished = false;
   double lastFraction = 0;
@@ -55,7 +58,9 @@ class FfmpegExportEngine implements ExportEngine {
     required this.exportDirectory,
     required this.pathFor,
     this.rasterizeText = rasterizeTextLayerPng,
-  });
+    GpuJobQueue? gpuQueue,
+    this.capability = EncoderCapability.cpuOnly,
+  }) : _queue = gpuQueue ?? GpuJobQueue();
 
   final FfmpegRunner runner;
   final Directory scratchDirectory;
@@ -65,6 +70,10 @@ class FfmpegExportEngine implements ExportEngine {
   final String? Function(String projectId, MediaSource media) pathFor;
   final TextRasterizer rasterizeText;
 
+  /// What encoders this machine really supports (set after the runtime probe).
+  EncoderCapability capability;
+
+  final GpuJobQueue _queue;
   final Map<String, _RunningExport> _jobs = {};
   int _sequence = 0;
 
@@ -144,7 +153,12 @@ class FfmpegExportEngine implements ExportEngine {
       }
     }
 
-    final built = buildExportArgs(plan, overlayImages: overlay, subtitleAssPath: subtitleAssPath);
+    final built = buildExportArgs(
+      plan,
+      overlayImages: overlay,
+      subtitleAssPath: subtitleAssPath,
+      videoEncoderOverride: videoEncoderOverrideFor(settings, capability),
+    );
     warnings.addAll(built.warnings);
 
     final running = _RunningExport(
@@ -166,34 +180,73 @@ class FfmpegExportEngine implements ExportEngine {
         stage: 'prepare',
       ),
     );
-    final job = runner.start(
-      built.args,
-      onProgress: (progress) {
-        if (running.finished) return;
-        final total = plan.durationMs;
-        if (progress.timeMs <= 0 || total <= 0) return;
-        final fraction = (progress.timeMs / total).clamp(0.0, 1.0).toDouble();
-        if (fraction <= running.lastFraction) return;
-        running.lastFraction = fraction;
-        final elapsed = DateTime.now().difference(started).inMilliseconds;
-        final eta = fraction > 0.01
-            ? (elapsed / fraction * (1 - fraction)).round()
-            : null;
+    running.ticket = _queue.enqueue(
+      onWaiting: (ahead) {
+        if (running.finished || running.cancelRequested) return;
         running.progress.add(
           EngineJobProgress(
             state: EngineJobState.running,
-            fraction: fraction,
-            stage: 'encode',
-            etaMs: eta,
+            fraction: 0,
+            stage: 'queued',
+            message: 'waiting for the running GPU job',
           ),
         );
       },
     );
-    running.job = job;
-    if (running.cancelRequested) job.cancel();
-
-    unawaited(_finish(running, job));
+    unawaited(_launch(running, built, started));
     return ExportJob(id: id, request: request);
+  }
+
+  /// Waits for the single GPU job slot, then starts FFmpeg.
+  Future<void> _launch(_RunningExport running, ExportArgs built, DateTime started) async {
+    final ticket = running.ticket!;
+    var granted = _queue.isGranted(ticket);
+    if (!granted) {
+      granted = await _queue.wait(ticket);
+    }
+    if (!granted || running.cancelRequested || running.finished) {
+      if (running.finished) return;
+      running.finished = true;
+      running.progress.add(
+        const EngineJobProgress(state: EngineJobState.cancelled, fraction: null, stage: 'cancelled'),
+      );
+      unawaited(running.progress.close());
+      running.completer.completeError(
+        const EngineException('cancelled', 'The export was cancelled.'),
+      );
+      return;
+    }
+    try {
+      final plan = running.plan;
+      final job = runner.start(
+        built.args,
+        onProgress: (progress) {
+          if (running.finished) return;
+          final total = plan.durationMs;
+          if (progress.timeMs <= 0 || total <= 0) return;
+          final fraction = (progress.timeMs / total).clamp(0.0, 1.0).toDouble();
+          if (fraction <= running.lastFraction) return;
+          running.lastFraction = fraction;
+          final elapsed = DateTime.now().difference(started).inMilliseconds;
+          final eta = fraction > 0.01
+              ? (elapsed / fraction * (1 - fraction)).round()
+              : null;
+          running.progress.add(
+            EngineJobProgress(
+              state: EngineJobState.running,
+              fraction: fraction,
+              stage: 'encode',
+              etaMs: eta,
+            ),
+          );
+        },
+      );
+      running.job = job;
+      if (running.cancelRequested) job.cancel();
+      await _finish(running, job);
+    } finally {
+      _queue.release(ticket);
+    }
   }
 
   Future<void> _finish(_RunningExport running, FfmpegJob job) async {
@@ -314,6 +367,8 @@ class FfmpegExportEngine implements ExportEngine {
     final job = _jobs[jobId];
     if (job == null || job.finished) return;
     job.cancelRequested = true;
+    final ticket = job.ticket;
+    if (ticket != null) _queue.cancel(ticket);
     job.job?.cancel();
   }
 
