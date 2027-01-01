@@ -20,6 +20,7 @@ import 'package:zeron_ai_video_studio/features/projects/data/project_repository.
 import 'package:zeron_ai_video_studio/features/projects/domain/project.dart';
 import 'package:zeron_ai_video_studio/features/projects/domain/project_settings.dart';
 import 'package:zeron_ai_video_studio/l10n/generated/app_localizations.dart';
+import 'package:zeron_ai_video_studio/l10n_perf/perf_localizations.dart';
 import 'package:zeron_ai_video_studio/render/export_job_manager.dart';
 import 'package:zeron_ai_video_studio/render/export_presets.dart';
 import 'package:zeron_ai_video_studio/timeline/timeline_duration.dart';
@@ -128,7 +129,8 @@ class _ExportScreenState extends State<ExportScreen> {
       showAppSnackBar(context, l10n.exportStarted);
     } on EngineException catch (error) {
       if (!mounted) return;
-      showAppSnackBar(context, _errorText(l10n, error.code));
+      final message = _errorText(l10n, error.code);
+      showAppSnackBar(context, message);
     }
   }
 
@@ -196,6 +198,25 @@ class _ExportScreenState extends State<ExportScreen> {
                     Text(l10n.exportProjectLabel(project.name), style: Theme.of(context).textTheme.titleMedium),
                     const SizedBox(height: AppSpacing.xs),
                     _settingsCard(context, l10n, project, settings),
+                    const SizedBox(height: AppSpacing.xs),
+                    Text(
+                      PerfLocalizations.of(context).encoderLine(
+                        encoder: manager.encoderLabel,
+                        nvenc: manager.capability.hasNvenc,
+                        probed: manager.capability.probed,
+                      ),
+                      key: const ValueKey('exportEncoderNote'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.textSecondary),
+                    ),
+                    if (jobs.any((j) => j.status == ExportJobStatus.queued))
+                      Padding(
+                        padding: const EdgeInsets.only(top: AppSpacing.xxs),
+                        child: Text(
+                          PerfLocalizations.of(context).perfGpuWaiting,
+                          key: const ValueKey('exportGpuWaiting'),
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(color: AppColors.warning),
+                        ),
+                      ),
                     const SizedBox(height: AppSpacing.sm),
                     _estimateCard(context, l10n, project, settings),
                     const SizedBox(height: AppSpacing.xs),
