@@ -41,6 +41,14 @@ class SettingsController extends ChangeNotifier {
 
   Future<void> resetOnboarding() => _update(_settings.copyWith(onboardingSeen: false));
 
+  /// Points settings at the learned style profile, or clears the pointer when
+  /// [id] is null (the profile was deleted).
+  Future<void> setStyleProfile(String? id) => _update(
+    id == null
+        ? _settings.copyWith(clearStyleProfile: true)
+        : _settings.copyWith(styleProfileId: id),
+  );
+
   Future<void> _update(AppSettings next) async {
     if (next == _settings) return;
     _settings = next;

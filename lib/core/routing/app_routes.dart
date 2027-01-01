@@ -37,6 +37,9 @@ abstract final class AppRoutes {
   // Phase 12 — registered.
   static const String quality = '/projects/:id/quality';
 
+  // Phase 13 — registered.
+  static const String style = '/projects/:id/style';
+
   // Phase 6 — registered.
   static const String audio = '/projects/:id/audio';
   static const String effects = '/projects/:id/effects';
@@ -68,6 +71,7 @@ abstract final class AppRoutes {
       '/projects/$projectId/camera-switch';
   static String masksFor(String projectId) => '/projects/$projectId/masks';
   static String qualityFor(String projectId) => '/projects/$projectId/quality';
+  static String styleFor(String projectId) => '/projects/$projectId/style';
   static String colorGradingFor(String projectId) =>
       '/projects/$projectId/color';
   static String exportFor(String projectId) => '/projects/$projectId/export';

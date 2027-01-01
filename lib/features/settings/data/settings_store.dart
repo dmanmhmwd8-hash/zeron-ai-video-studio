@@ -18,6 +18,10 @@ class SharedPreferencesSettingsStore implements SettingsStore {
   static const String _accentKey = 'zeron.settings.accent';
   static const String _onboardingKey = 'zeron.settings.onboardingSeen';
 
+  /// Settings key that points at the learned style profile (Phase 13).
+  /// Public so tests can prove the key is removed when the profile is deleted.
+  static const String styleProfileKey = 'zeron.settings.styleProfileId';
+
   final SharedPreferences _preferences;
 
   @override
@@ -32,6 +36,7 @@ class SharedPreferencesSettingsStore implements SettingsStore {
       language: language,
       accent: accent,
       onboardingSeen: _preferences.getBool(_onboardingKey) ?? false,
+      styleProfileId: _preferences.getString(styleProfileKey),
     );
   }
 
@@ -40,6 +45,12 @@ class SharedPreferencesSettingsStore implements SettingsStore {
     await _preferences.setString(_languageKey, settings.language.code);
     await _preferences.setString(_accentKey, settings.accent.name);
     await _preferences.setBool(_onboardingKey, settings.onboardingSeen);
+    final styleId = settings.styleProfileId;
+    if (styleId == null) {
+      await _preferences.remove(styleProfileKey);
+    } else {
+      await _preferences.setString(styleProfileKey, styleId);
+    }
   }
 }
 
